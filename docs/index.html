@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="SLAMDunk의 MASt3R-SLAM 논문 해설. 단안 영상에서 지도와 궤적이 만들어지는 과정을 광선 매칭 실습과 실험 근거로 살펴봅니다.">
+  <meta name="description" content="SLAMDunk의 MASt3R-SLAM 논문 해설. 실제 TUM 영상이 대응점, 카메라 궤적, 밀집 3D 지도로 이어지는 과정을 시간순으로 살펴봅니다.">
   <meta name="theme-color" content="#f8f9fc">
   <title>MASt3R-SLAM · SLAMDunk</title>
   <link rel="stylesheet" href="./assets/styles.css">
-  <script defer src="./assets/point-cloud.js"></script>
+  <script defer src="./assets/replay/manifest.js"></script>
+  <script defer src="./assets/timeline.js"></script>
   <script defer src="./assets/ray-demo.js"></script>
 </head>
 <body id="top">
@@ -16,8 +17,8 @@
     <div class="page-width header-inner">
       <a class="wordmark" href="#top"><span class="wordmark-icon" aria-hidden="true"></span>SLAMDunk</a>
       <nav aria-label="페이지 목차">
-        <a href="#pipeline">파이프라인</a>
-        <a href="#matching">매칭 실습</a>
+        <a href="#replay">실행 타임라인</a>
+        <a href="#pipeline">방법</a>
         <a href="#evidence">실험</a>
         <a href="#references">출처</a>
       </nav>
@@ -33,7 +34,7 @@
         <p class="hero-summary">두 장의 영상에서 얻은 3D 예측을 모아, 카메라의 궤적과 주변 공간을 복원하는 방법.</p>
         <p class="hero-byline">SLAMDunk <span aria-hidden="true">·</span> 민창기, 이상현</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#ray-demo">광선 매칭 실습</a>
+          <a class="button button-primary" href="#replay">실행 따라가기</a>
           <a class="button" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf">논문 PDF</a>
           <a class="button" href="https://github.com/rmurai0610/MASt3R-SLAM">공식 코드</a>
         </div>
@@ -42,17 +43,82 @@
       <figure class="hero-figure">
         <div class="map-frame">
           <div class="map-label">
-            <span lang="en">DENSE MONOCULAR SLAM</span>
-            <span>팀 제작 모식도</span>
+            <span lang="en">TUM RGB-D · FREIBURG1_ROOM</span>
+            <span>SLAMDunk 실행 결과</span>
           </div>
-          <canvas id="scene-map" aria-hidden="true"></canvas>
+          <img class="hero-map" src="./assets/replay/final.webp" width="840" height="490" alt="TUM 사무실의 컬러 3D 점군 위에 연두색 키프레임 궤적이 겹쳐진 최종 결과">
           <div class="map-legend" aria-hidden="true">
             <span><i class="map-key geometry-key"></i>3D 점군</span>
-            <span><i class="map-key trajectory-key"></i>카메라 궤적</span>
+            <span><i class="map-key trajectory-key"></i>키프레임 궤적</span>
           </div>
         </div>
-        <figcaption>보라색 점군은 주변 공간, 연두색 선은 카메라가 이동한 경로를 나타낸다. 논문의 입력·출력 관계를 바탕으로 그렸다. <a href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=1">논문 Fig. 1</a></figcaption>
+        <figcaption>사무실을 한 바퀴 도는 RGB 영상에서 복원한 컬러 점군과 추정 키프레임 궤적. <a href="#run-details">팀 실행 조건과 출처</a></figcaption>
       </figure>
+    </section>
+
+    <section id="replay" class="page-width content-section" aria-labelledby="replay-title">
+      <div class="section-heading">
+        <p class="eyebrow" lang="en">TUM RGB-D · Team Run</p>
+        <h2 id="replay-title">한 시퀀스, 입력부터 지도까지</h2>
+        <p class="section-lead">시간을 움직여 실제 입력과 누적 지도를 함께 살펴보세요. 아래 단계에서 같은 시점의 pointmap, 대응점, 융합 또는 재방문 연결을 볼 수 있습니다.</p>
+      </div>
+
+      <div class="replay-card" id="replay-card" hidden>
+        <div class="replay-controls">
+          <div class="replay-actions">
+            <button class="button button-primary" type="button" id="replay-play">재생</button>
+            <button class="button" type="button" id="replay-loop" hidden>재방문 장면</button>
+            <button class="button" type="button" id="replay-last">최종 결과</button>
+          </div>
+          <div class="replay-seek">
+            <label for="replay-time">영상 시간</label>
+            <output id="replay-position" for="replay-time" aria-live="off"></output>
+            <input type="range" id="replay-time" min="0" max="0" value="0" aria-describedby="replay-state">
+          </div>
+        </div>
+        <div id="replay-views" class="replay-views" aria-busy="false">
+          <p id="replay-state" class="replay-state"></p>
+          <div class="replay-panels">
+            <figure>
+              <img id="replay-rgb" width="512" height="384" alt="">
+              <figcaption>현재 RGB 입력</figcaption>
+            </figure>
+            <figure>
+              <img id="replay-map" width="840" height="490" alt="">
+              <figcaption id="replay-map-caption">누적 점군과 키프레임 궤적</figcaption>
+            </figure>
+          </div>
+          <div class="replay-stage" aria-labelledby="replay-stage-title">
+            <div class="replay-stage-picker" id="replay-stages" role="group" aria-label="파이프라인 단계">
+              <button type="button" aria-pressed="true" data-stage="pair">입력</button>
+              <button type="button" aria-pressed="false" data-stage="pointmaps">Pointmap</button>
+              <button type="button" aria-pressed="false" data-stage="matches">대응점</button>
+              <button type="button" aria-pressed="false" data-stage="fusion">추적·융합</button>
+              <button type="button" aria-pressed="false" data-stage="loop">루프 클로저</button>
+            </div>
+            <div class="replay-stage-copy">
+              <h3 id="replay-stage-title"></h3>
+              <p id="replay-stage-description"></p>
+            </div>
+            <figure id="replay-stage-figure" hidden>
+              <div class="replay-figure-labels" aria-hidden="true"><span id="replay-left-label"></span><span id="replay-right-label"></span></div>
+              <img id="replay-stage-image" alt="">
+              <figcaption id="replay-stage-caption"></figcaption>
+            </figure>
+            <div class="replay-stage-links">
+              <a class="source-link" id="replay-paper-section" href="https://arxiv.org/abs/2412.12392">논문 근거</a>
+              <a class="source-link" id="replay-ray-link" href="#matching" hidden>광선 방향 수식과 실습</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <noscript><p>시간 탐색과 단계 전환에는 JavaScript가 필요합니다. 첫 화면에서 최종 결과를 볼 수 있습니다.</p></noscript>
+      <details class="run-details" id="run-details">
+        <summary>팀 실행 조건과 출처</summary>
+        <p id="replay-metadata">TUM RGB-D의 freiburg1_room 시퀀스에서 RGB 프레임을 사용했다.</p>
+        <p>영상은 모델 입력에 맞게 리사이즈한 화면이다. 점군은 브라우저에 표시할 수 있도록 표본을 뽑았다. 키프레임 궤적의 스케일은 단안 추정값이다.</p>
+        <p><a href="https://webshare.cvg.cit.tum.de/g/rgbd/dataset/">TUM RGB-D 데이터</a> · <a href="https://cvg.cit.tum.de/data/datasets/rgbd-dataset#license">Sturm 외 · CC BY 4.0</a> · <a id="replay-source" href="https://github.com/rmurai0610/MASt3R-SLAM">공식 구현</a></p>
+      </details>
     </section>
 
     <section id="pipeline" class="page-width content-section" aria-labelledby="pipeline-title">
@@ -97,11 +163,10 @@
       <p class="pipeline-note"><strong>두 장의 3D 예측에서 긴 궤적으로.</strong> 같은 장면의 예측도 프레임 쌍마다 크기가 다를 수 있다. 카메라 자세에 회전·이동과 함께 스케일을 포함하는 <span class="math">Sim(3)</span>은 이러한 상대적 크기 차이를 조정한다. 절대 거리의 단위는 단안 영상만으로 보장되지 않는다. <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=3">논문 §3.1 · Eq. (1)</a></p>
     </section>
 
-    <section id="matching" class="section-tint" aria-labelledby="matching-title">
-      <div class="page-width content-section">
+    <section class="section-tint" aria-labelledby="matching-title">
+      <details id="matching" class="page-width content-section ray-disclosure">
+        <summary><h2 id="matching-title">광선 방향으로 대응점 찾기</h2></summary>
         <div class="section-heading">
-          <p class="eyebrow" lang="en">Pointmap Matching</p>
-          <h2 id="matching-title">광선 방향으로 대응점 찾기</h2>
           <p class="section-lead">3D 점의 깊이 예측이 어긋나도 방향은 비슷할 수 있다. 논문은 이 성질을 이용해 기준 영상에서 대응 픽셀을 탐색한다.</p>
         </div>
 
@@ -153,7 +218,7 @@
             </details>
           </figure>
         </div>
-      </div>
+      </details>
     </section>
 
     <section id="evidence" class="page-width content-section" aria-labelledby="evidence-title">

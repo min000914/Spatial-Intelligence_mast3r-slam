@@ -1,6 +1,8 @@
 /require.txt
 /mast3r-slam.pdf
 /SLAMDunk_Proposal_Revised_10min.pptx
+/.experiment/
+__pycache__/
 /.env
 /.env.*
 .DS_Store

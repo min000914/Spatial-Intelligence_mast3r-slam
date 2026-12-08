@@ -1,0 +1,144 @@
+diff --git a/main.py b/main.py
+index 20cfbbc..04f553a 100644
+--- a/main.py
++++ b/main.py
+@@ -23,4 +23,5 @@ from mast3r_slam.multiprocess_utils import new_queue, try_get_msg
+ from mast3r_slam.tracker import FrameTracker
+ from mast3r_slam.visualization import WindowMsg, run_visualization
++from slamdunk_trace import Trace
+ import torch.multiprocessing as mp
+
+@@ -74,4 +75,5 @@ def relocalization(frame, keyframes, factor_graph, retrieval_database):
+ def run_backend(cfg, model, states, keyframes, K):
+     set_global_config(cfg)
++    trace = Trace.from_environment()
+
+     device = keyframes.device
+@@ -124,4 +126,5 @@ def run_backend(cfg, model, states, keyframes, K):
+         kf_idx = list(kf_idx)  # convert to list
+         frame_idx = [idx] * len(kf_idx)
++        previous_edges = len(factor_graph.ii)
+         if kf_idx:
+             factor_graph.add_factors(
+@@ -133,4 +136,5 @@ def run_backend(cfg, model, states, keyframes, K):
+             states.edges_jj[:] = factor_graph.jj.cpu().tolist()
+
++        event = trace.before_solve(factor_graph, keyframes, retrieval_inds, idx, previous_edges) if trace else None
+         if config["use_calib"]:
+             factor_graph.solve_GN_calib()
+@@ -138,4 +142,7 @@ def run_backend(cfg, model, states, keyframes, K):
+             factor_graph.solve_GN_rays()
+
++        if trace:
++            trace.after_solve(event, keyframes, idx)
++
+         with states.lock:
+             if len(states.global_optimizer_tasks) > 0:
+@@ -157,8 +164,12 @@ if __name__ == "__main__":
+     parser.add_argument("--no-viz", action="store_true")
+     parser.add_argument("--calib", default="")
++    parser.add_argument("--demo-frames", type=int, help="Limit the run for a trace smoke test")
+
+     args = parser.parse_args()
+
+     load_config(args.config)
++    trace = Trace.from_environment()
++    if trace and (not config["single_thread"] or config["use_calib"] or args.calib):
++        parser.error("The SLAMDunk trace uses single_thread and RGB without calibration")
+     print(args.dataset)
+     print(config)
+@@ -170,4 +181,5 @@ if __name__ == "__main__":
+     dataset = load_dataset(args.dataset)
+     dataset.subsample(config["dataset"]["subsample"])
++    frame_limit = min(args.demo_frames, len(dataset)) if args.demo_frames else len(dataset)
+     h, w = dataset.get_img_shape()[0]
+
+@@ -221,4 +233,5 @@ if __name__ == "__main__":
+
+     tracker = FrameTracker(model, keyframes, device)
++    tracker.record_demo = trace is not None
+     last_msg = WindowMsg()
+
+@@ -247,5 +260,5 @@ if __name__ == "__main__":
+             states.unpause()
+
+-        if i == len(dataset):
++        if i == frame_limit:
+             states.set_mode(Mode.TERMINATED)
+             break
+@@ -262,4 +275,6 @@ if __name__ == "__main__":
+         )
+         frame = create_frame(i, img, T_WC, img_size=dataset.img_size, device=device)
++        stage_mode = "tracked"
++        pair = None
+
+         if mode == Mode.INIT:
+@@ -271,4 +286,10 @@ if __name__ == "__main__":
+             states.set_mode(Mode.TRACKING)
+             states.set_frame(frame)
++            if trace:
++                while states.global_optimizer_tasks:
++                    if not backend.is_alive():
++                        raise RuntimeError("The SLAM backend exited while initializing the trace")
++                    time.sleep(0.01)
++                trace.snapshot(frame, float(timestamp), keyframes, "init")
+             i += 1
+             continue
+@@ -276,6 +297,8 @@ if __name__ == "__main__":
+         if mode == Mode.TRACKING:
+             add_new_kf, match_info, try_reloc = tracker.track(frame)
++            pair = tracker.demo_data
+             if try_reloc:
+                 states.set_mode(Mode.RELOC)
++                stage_mode = "lost"
+             states.set_frame(frame)
+
+@@ -290,5 +313,8 @@ if __name__ == "__main__":
+                     if states.reloc_sem.value == 0:
+                         break
++                if trace and not backend.is_alive():
++                    raise RuntimeError("The SLAM backend exited during relocalization")
+                 time.sleep(0.01)
++            stage_mode = "relocalized" if states.get_mode() == Mode.TRACKING else "reloc"
+
+         else:
+@@ -303,6 +329,10 @@ if __name__ == "__main__":
+                     if len(states.global_optimizer_tasks) == 0:
+                         break
++                if trace and not backend.is_alive():
++                    raise RuntimeError("The SLAM backend exited during keyframe optimization")
+                 time.sleep(0.01)
+         # log time
++        if trace:
++            trace.snapshot(frame, float(timestamp), keyframes, stage_mode, pair, final=i == frame_limit - 1)
+         if i % 30 == 0:
+             FPS = i / (time.time() - fps_timer)
+diff --git a/mast3r_slam/tracker.py b/mast3r_slam/tracker.py
+index 58a039b..333d5b7 100644
+--- a/mast3r_slam/tracker.py
++++ b/mast3r_slam/tracker.py
+@@ -19,4 +19,6 @@ class FrameTracker:
+         self.keyframes = frames
+         self.device = device
++        self.record_demo = False
++        self.demo_data = None
+
+         self.reset_idx_f2k()
+@@ -27,4 +29,5 @@ class FrameTracker:
+
+     def track(self, frame: Frame):
++        self.demo_data = None
+         keyframe = self.keyframes.last_keyframe()
+
+@@ -97,5 +100,11 @@ class FrameTracker:
+         # Use pose to transform points to update keyframe
+         Xkk = T_CkCf.act(Xkf)
++        if self.record_demo:
++            before_fusion = keyframe.X_canon.clone()
+         keyframe.update_pointmap(Xkk, Ckf)
++        if self.record_demo:
++            self.demo_data = (
++                keyframe, Xff, Xkf, idx_f2k, valid_opt, before_fusion, keyframe.X_canon, T_CkCf,
++            )
+         # write back the fitered pointmap
+         self.keyframes[len(self.keyframes) - 1] = keyframe

@@ -4,17 +4,22 @@
 
 ## 로컬에서 보기
 
-`docs/index.html`을 브라우저로 열면 실습까지 사용할 수 있습니다. HTTP로 확인하려면 저장소 루트에서 아래 명령을 실행한 뒤 `http://localhost:8000`을 엽니다.
+내 컴퓨터에 복제한 경우 `docs/index.html`을 브라우저로 열면 실습까지 사용할 수 있습니다. HTTP로 미리 보려면 저장소 루트에서 아래 명령을 실행합니다.
 
 ```bash
-python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
+python3 -m http.server 8765 --bind 127.0.0.1 --directory docs
 ```
+
+- 내 컴퓨터에서 실행했다면 `http://localhost:8765`를 엽니다.
+- VS Code Remote - SSH로 GPU 서버에서 실행했다면 명령 팔레트에서 `Forward a Port`를 실행하고 `8765`를 입력합니다. **Ports** 탭의 **Forwarded Address**를 내 컴퓨터 브라우저에서 엽니다. [VS Code Remote - SSH 포트 포워딩](https://code.visualstudio.com/docs/remote/ssh#_temporarily-forwarding-a-port)
+- `Address already in use`가 나오면 `8765` 대신 빈 포트를 선택하고 같은 번호를 포워딩합니다.
 
 | 수정할 내용 | 파일 |
 | --- | --- |
 | 본문, 파이프라인 도식, 실험 표, 출처, 기여, 피드백 | [`docs/index.html`](docs/index.html) |
 | 글꼴, 색상, 모바일 배치 | [`docs/assets/styles.css`](docs/assets/styles.css) |
-| 표지의 합성 점군과 카메라 경로 | [`docs/assets/point-cloud.js`](docs/assets/point-cloud.js) |
+| 실데이터 타임라인의 조작과 단계별 설명 | [`docs/assets/timeline.js`](docs/assets/timeline.js) |
+| 최종 점군·궤적과 타임라인 이미지 생성 | [`experiment/README.md`](experiment/README.md) |
 | 광선 실습 계산과 값 표시 | [`docs/assets/ray-demo.js`](docs/assets/ray-demo.js) |
 
 스타일과 스크립트는 `./assets/...` 상대경로를 사용합니다. GitHub Pages에서는 저장소 이름이 URL 경로에 붙습니다. Pretendard Variable 1.3.9 글꼴은 페이지와 함께 제공됩니다. [글꼴 원본](https://github.com/orioncactus/pretendard/tree/v1.3.9) · [OFL 라이선스](docs/assets/Pretendard-OFL.txt)
@@ -33,6 +38,6 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 
 과제 안내, 발표 원본, 로컬 논문 PDF는 `.gitignore`에 등록되어 있습니다. 공개할 때는 프로젝트 소스와 공개 가능한 실험 결과물을 커밋합니다.
 
-## 실험 결과와 피드백 추가하기
+## 실행 결과와 피드백 갱신하기
 
-현재 페이지의 Table 4·7은 원논문 보고값이고, 표지 점군과 광선 실습은 설명용입니다. 팀이 TUM 시퀀스를 실행한 뒤에는 결과를 별도 섹션에 추가하고, 데이터 시퀀스와 구간, 입력 조건, 환경, 실행 명령과 설정을 함께 기록합니다. 발표 피드백과 팀원별 작업은 페이지의 **출처와 기여**에서 실제 기록을 확인해 갱신합니다.
+표지와 타임라인은 TUM RGB-D `freiburg1_room`을 팀이 실행한 결과입니다. 공식 코드의 출력과 함께 기록한 중간 결과에서 `docs/assets/replay/`의 웹용 이미지를 생성합니다. 실행 재현 방법과 데이터 출처는 [실험 안내](experiment/README.md)에 있습니다. Table 4·7은 원논문 보고값입니다. 발표 피드백과 팀원별 작업은 페이지의 **출처와 기여**에서 갱신합니다.
