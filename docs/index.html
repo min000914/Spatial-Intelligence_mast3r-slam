@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="SLAMDunk의 MASt3R-SLAM 논문 해설. 단안 영상에서 지도와 궤적이 만들어지는 과정을 광선 매칭 실습과 실험 근거로 살펴봅니다.">
+  <meta name="theme-color" content="#f8f9fc">
+  <title>MASt3R-SLAM · SLAMDunk</title>
+  <link rel="stylesheet" href="./assets/styles.css">
+  <script defer src="./assets/point-cloud.js"></script>
+  <script defer src="./assets/ray-demo.js"></script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <header class="site-header">
+    <div class="page-width header-inner">
+      <a class="wordmark" href="#top"><span class="wordmark-icon" aria-hidden="true"></span>SLAMDunk</a>
+      <nav aria-label="페이지 목차">
+        <a href="#pipeline">파이프라인</a>
+        <a href="#matching">매칭 실습</a>
+        <a href="#evidence">실험</a>
+        <a href="#references">출처</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="page-width hero" aria-labelledby="project-title">
+      <div class="hero-intro">
+        <p class="eyebrow">공간지능특론 논문 해설 <span aria-hidden="true">·</span> <span lang="en">CVPR 2025</span></p>
+        <h1 id="project-title">MASt3R<span>-</span>SLAM</h1>
+        <p class="paper-subtitle" lang="en">Real-Time Dense SLAM with 3D Reconstruction Priors</p>
+        <p class="hero-summary">두 장의 영상에서 얻은 3D 예측을 모아, 카메라의 궤적과 주변 공간을 복원하는 방법.</p>
+        <p class="hero-byline">SLAMDunk <span aria-hidden="true">·</span> 민창기, 이상현</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#ray-demo">광선 매칭 실습</a>
+          <a class="button" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf">논문 PDF</a>
+          <a class="button" href="https://github.com/rmurai0610/MASt3R-SLAM">공식 코드</a>
+        </div>
+      </div>
+
+      <figure class="hero-figure">
+        <div class="map-frame">
+          <div class="map-label">
+            <span lang="en">DENSE MONOCULAR SLAM</span>
+            <span>팀 제작 모식도</span>
+          </div>
+          <canvas id="scene-map" aria-hidden="true"></canvas>
+          <div class="map-legend" aria-hidden="true">
+            <span><i class="map-key geometry-key"></i>3D 점군</span>
+            <span><i class="map-key trajectory-key"></i>카메라 궤적</span>
+          </div>
+        </div>
+        <figcaption>보라색 점군은 주변 공간, 연두색 선은 카메라가 이동한 경로를 나타낸다. 논문의 입력·출력 관계를 바탕으로 그렸다. <a href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=1">논문 Fig. 1</a></figcaption>
+      </figure>
+    </section>
+
+    <section id="pipeline" class="page-width content-section" aria-labelledby="pipeline-title">
+      <div class="section-heading">
+        <p class="eyebrow" lang="en">Pipeline</p>
+        <h2 id="pipeline-title">영상에서 궤적과 지도로</h2>
+      </div>
+      <div class="overview-grid">
+        <p class="section-lead">MASt3R는 두 영상의 픽셀을 같은 좌표계의 3D 점으로 예측한다. SLAM은 새 영상이 들어올 때마다 이미 관측한 점과 연결해 카메라 자세를 추정하고 지도를 갱신한다.</p>
+        <dl class="assumption-list">
+          <div><dt>입력</dt><dd>연속 단안 RGB 프레임. 깊이 센서나 IMU를 사용하지 않는다.</dd></div>
+          <div><dt>출력</dt><dd>카메라 자세의 시퀀스와 밀집 3D 점군.</dd></div>
+          <div><dt>카메라</dt><dd>한 프레임의 광선은 하나의 카메라 중심을 지난다. 내부 보정값이 있는 경우 해당 투영 모델을 활용한다.</dd></div>
+          <div><dt>장면</dt><dd>다른 프레임에서도 같은 장면 점을 다시 찾을 수 있어야 한다. 큰 움직임과 가림은 대응을 어렵게 만들 수 있다.</dd></div>
+        </dl>
+      </div>
+      <figure class="pipeline-figure">
+        <ol class="pipeline-stages">
+          <li>
+            <span class="stage-label">프론트엔드</span>
+            <h3>Pointmap 예측</h3>
+            <p>새 프레임과 현재 키프레임에서 픽셀별 3D 좌표와 매칭 특징을 얻는다.</p>
+          </li>
+          <li>
+            <span class="stage-label">프론트엔드</span>
+            <h3>대응점 탐색</h3>
+            <p>광선 방향으로 후보 위치를 찾고 주변 특징을 비교해 대응점을 정교화한다.</p>
+          </li>
+          <li>
+            <span class="stage-label">프론트엔드</span>
+            <h3>자세 추적·지도 융합</h3>
+            <p>대응점에 맞춰 자세를 추정하고, 변환한 3D 점을 신뢰도에 따라 융합한다.</p>
+          </li>
+          <li>
+            <span class="stage-label">백엔드</span>
+            <h3>루프 클로저·최적화</h3>
+            <p>새 키프레임의 재방문 후보를 검증하고 연결 그래프에서 키프레임 자세를 조정한다.</p>
+          </li>
+        </ol>
+        <figcaption>팀 제작 도식. 프론트엔드는 현재 프레임을 추적하고, 백엔드는 키프레임을 단위로 동작한다. <a href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=4">논문 §3.3–3.5 · Fig. 3</a></figcaption>
+      </figure>
+      <p class="pipeline-note"><strong>두 장의 3D 예측에서 긴 궤적으로.</strong> 같은 장면의 예측도 프레임 쌍마다 크기가 다를 수 있다. 카메라 자세에 회전·이동과 함께 스케일을 포함하는 <span class="math">Sim(3)</span>은 이러한 상대적 크기 차이를 조정한다. 절대 거리의 단위는 단안 영상만으로 보장되지 않는다. <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=3">논문 §3.1 · Eq. (1)</a></p>
+    </section>
+
+    <section id="matching" class="section-tint" aria-labelledby="matching-title">
+      <div class="page-width content-section">
+        <div class="section-heading">
+          <p class="eyebrow" lang="en">Pointmap Matching</p>
+          <h2 id="matching-title">광선 방향으로 대응점 찾기</h2>
+          <p class="section-lead">3D 점의 깊이 예측이 어긋나도 방향은 비슷할 수 있다. 논문은 이 성질을 이용해 기준 영상에서 대응 픽셀을 탐색한다.</p>
+        </div>
+
+        <div class="method-grid">
+          <div class="method-copy">
+            <h3>3D 점을 단위 광선으로</h3>
+            <p><var>x</var>는 카메라 중심을 원점으로 한 3D 점이다. 점을 벡터 길이 <span class="math">‖<var>x</var>‖</span>로 나누면 길이가 1인 방향 <span class="math">ψ(<var>x</var>)</span>를 얻는다.</p>
+            <div class="formula" role="math" aria-label="프사이 엑스는 엑스를 엑스의 벡터 길이로 나눈 값과 같다.">ψ(<var>x</var>) = <span class="fraction"><span><var>x</var></span><span>‖<var>x</var>‖</span></span></div>
+            <ol class="calculation">
+              <li><span class="math">(3, 0, 4)</span>의 길이는 <span class="math">√(3² + 4²) = 5</span>다.</li>
+              <li>각 성분을 5로 나누면 <span class="math">(0.6, 0, 0.8)</span>이 된다.</li>
+              <li><span class="math">(6, 0, 8)</span>의 길이는 10이므로, 정규화한 방향은 같다.</li>
+            </ol>
+            <p>다른 후보 <span class="math">(0, 0, 5)</span>는 <span class="math">(3, 0, 4)</span>에 3D 거리로 더 가깝다. 이 후보의 단위 광선 <span class="math">(0, 0, 1)</span>을 비교한 방향 오차는 <span class="math">0.6² + 0.2² = 0.40</span>이다. 두 후보 중 방향 오차가 0인 <span class="math">(6, 0, 8)</span>이 광선 매칭에 더 잘 맞는다.</p>
+            <p>두 단위 광선의 각도를 <span class="math">θ</span>라 하면 방향 오차 <span class="math">‖ψ₁ − ψ₂‖² = 2(1 − cos θ)</span>다. 기준 영상에서 픽셀 위치를 조금씩 바꾸며 이 오차를 줄인다. 큰 3D 거리를 가진 대응은 거르고, 주변 특징으로 후보를 정교화한다.</p>
+            <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=3">논문 §3.2 · Fig. 2 · Eq. (2)–(3)</a>
+          </div>
+
+          <figure id="ray-demo" class="ray-demo" aria-labelledby="demo-title">
+            <div class="demo-intro">
+              <p class="eyebrow">팀 제작 수치 예제</p>
+              <h3 id="demo-title">같은 광선에서 점을 옮기면?</h3>
+              <p>A를 고정하고 B를 광선 위에서 움직이면, 두 점의 3D 거리와 방향 오차는 각각 어떻게 변할까?</p>
+            </div>
+            <div class="ray-plot" hidden id="ray-plot">
+              <div class="ray-plane" aria-hidden="true">
+                <div class="ray-line"></div>
+                <span class="plot-origin">O</span>
+                <span class="plot-axis plot-axis-x">x</span>
+                <span class="plot-axis plot-axis-z">z</span>
+                <span class="plot-point point-a"><span>A</span></span>
+                <span class="plot-point point-b" id="point-b"><span>B</span></span>
+              </div>
+              <div class="demo-control">
+                <label for="depth-scale">점 B의 배율 <var>s</var></label>
+                <output id="scale-value" for="depth-scale">2.0×</output>
+                <input id="depth-scale" type="range" min="0.5" max="2.5" step="0.1" value="2" aria-describedby="scale-help">
+                <small id="scale-help">B = s × A. A는 (3, 0, 4)에 고정된다.</small>
+              </div>
+            </div>
+            <details class="demo-answer">
+              <summary>계산 결과와 해설 보기</summary>
+              <dl class="demo-readout">
+                <div><dt>점 B</dt><dd id="point-value">(6.0, 0, 8.0)</dd></div>
+                <div><dt>3D 거리</dt><dd id="point-distance">5.00</dd></div>
+                <div><dt>방향 오차</dt><dd id="ray-error">0.00</dd></div>
+              </dl>
+              <p>양의 배율로 곱하면 벡터의 길이만 바뀐다. 그래서 <span class="math">ψ(<var>s</var>A) = ψ(A)</span>이고 방향 오차는 0이다. 같은 광선 위에서는 방향이 같으므로, 논문의 후속 3D 거리 검사가 깊이 차이가 큰 대응을 걸러낸다.</p>
+            </details>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="evidence" class="page-width content-section" aria-labelledby="evidence-title">
+      <div class="section-heading">
+        <p class="eyebrow" lang="en">Evidence</p>
+        <h2 id="evidence-title">논문의 실험이 보여주는 것</h2>
+        <p class="section-lead">ATE는 추정 궤적을 기준 궤적에 스케일까지 맞춰 정렬한 뒤 계산한 위치 오차의 RMSE다. 단위는 m이고 낮을수록 좋다. 논문의 평가에서는 단안 RGB 입력을 사용했고, 실행 환경은 RTX 4090 한 장이었다. <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=6">논문 §4·§4.1</a></p>
+      </div>
+
+      <article class="evidence-block" aria-labelledby="matching-evidence-title">
+        <div class="evidence-text">
+          <p class="eyebrow" lang="en">Table 4</p>
+          <h3 id="matching-evidence-title">매칭을 빠르게 하면 정확도도 좋아질까?</h3>
+          <p>특징 정교화를 포함한 광선 매칭은 전역 MASt3R 특징 매칭 대비 <strong>2,000 ms에서 2 ms</strong>로 줄었다. 논문은 매칭 단계 시간과 전체 시스템 FPS를 각각 보고했다.</p>
+          <p>보정 정보를 사용하면 특징 정교화의 ATE가 0.062 m에서 0.039 m로 줄었다. 보정 정보가 없는 조건에서는 광선 매칭만 사용한 쪽이 0.092 m로 더 낮았다.</p>
+          <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=8">논문 §4.4 · Table 4</a>
+        </div>
+        <div class="table-frame" role="region" aria-label="매칭 방식 비교 표" tabindex="0">
+          <table class="matching-table">
+            <caption>매칭 방식 비교 · 논문 보고값</caption>
+            <thead><tr><th scope="col">매칭 방식</th><th scope="col">보정 사용<br>ATE (m)</th><th scope="col">보정 미사용<br>ATE (m)</th><th scope="col">매칭 시간<br>(ms)</th><th scope="col">시스템<br>FPS</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">k-d tree</th><td>0.061</td><td>0.115</td><td>40</td><td>8.8</td></tr>
+              <tr><th scope="row">MASt3R 특징</th><td>0.042</td><td>0.098</td><td>2,000</td><td>0.4</td></tr>
+              <tr><th scope="row">광선 매칭</th><td>0.062</td><td><strong>0.092</strong></td><td>0.5</td><td>15.1</td></tr>
+              <tr><th scope="row">광선 + 특징 정교화</th><td><strong>0.039</strong></td><td>0.097</td><td><strong>2</strong></td><td>14.9</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="evidence-block" aria-labelledby="loop-evidence-title">
+        <div class="evidence-text">
+          <p class="eyebrow" lang="en">Table 7</p>
+          <h3 id="loop-evidence-title">재방문을 연결하면 궤적 오차가 줄어든다</h3>
+          <p>TUM RGB-D의 RGB 입력 실험에서 같은 보정 조건 안에서 루프 클로저를 켰을 때 ATE가 감소했다. 보정 여부에 따른 차이도 있으므로 효과는 각 행에서 비교한다.</p>
+          <p><strong>팀 해석.</strong> 이전에 본 장소를 다시 제약으로 연결하면 누적 오차를 줄일 수 있다. 이 표는 평가 시퀀스의 궤적 오차를 뒷받침하며, 점군 품질은 3D 기준 데이터가 있는 별도 평가가 필요하다.</p>
+          <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=8">논문 §4.4 · Table 7, TUM 열</a>
+        </div>
+        <div class="table-frame" role="region" aria-label="루프 클로저 비교 표" tabindex="0">
+          <table>
+            <caption>TUM RGB-D · ATE (m) · 논문 보고값</caption>
+            <thead><tr><th scope="col">카메라 보정값</th><th scope="col">루프 끔</th><th scope="col">루프 켬</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">사용</th><td>0.064</td><td><strong>0.030</strong></td></tr>
+              <tr><th scope="row">미사용</th><td>0.090</td><td><strong>0.060</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <div class="limits">
+        <h3>한계와 후속 질문</h3>
+        <p><strong>논문의 한계.</strong> 큰 렌즈 왜곡은 MASt3R의 3D 예측 품질을 떨어뜨린다. 전역 최적화는 키프레임 자세를 조정하며 개별 점의 3D 위치까지 직접 다듬는 데에는 제한이 있다. <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=8">논문 §5</a></p>
+        <p><strong>팀의 질문.</strong> 움직이는 물체가 화면 대부분을 가리면, 잘못된 대응점이 늘어 추적에 영향을 줄까? 같은 경로의 정적·동적 영상에서 유효 대응점 수와 추적 성공 여부를 비교해 볼 수 있다.</p>
+      </div>
+    </section>
+
+    <section id="references" class="section-tint" aria-labelledby="references-title">
+      <div class="page-width content-section">
+        <div class="section-heading">
+          <p class="eyebrow" lang="en">References &amp; Credits</p>
+          <h2 id="references-title">출처와 기여</h2>
+        </div>
+        <div class="reference-grid">
+          <div>
+            <h3>읽은 자료</h3>
+            <ul class="reference-list">
+              <li><a href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf" lang="en">MASt3R-SLAM: Real-Time Dense SLAM with 3D Reconstruction Priors</a><span lang="en">Riku Murai, Eric Dexheimer, Andrew J. Davison · CVPR 2025</span></li>
+              <li><a href="https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/09080.pdf" lang="en">Grounding Image Matching in 3D with MASt3R</a><span lang="en">Vincent Leroy, Yohann Cabon, Jérôme Revaud · ECCV 2024</span></li>
+              <li><a href="https://arxiv.org/abs/2312.14132" lang="en">DUSt3R: Geometric 3D Vision Made Easy</a><span lang="en">Shuzhe Wang et al. · CVPR 2024</span></li>
+              <li><a href="https://github.com/rmurai0610/MASt3R-SLAM">공식 구현</a> <span class="link-divider" aria-hidden="true">/</span> <a href="https://edexheim.github.io/mast3r-slam/">원 프로젝트 페이지</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>팀 SLAMDunk</h3>
+            <dl class="credit-list">
+              <div><dt>민창기</dt><dd>페이지 구상과 초안 제작.</dd></div>
+              <div><dt>이상현</dt><dd>논문 검토와 실험 해석을 맡을 예정. 완료한 작업은 검토 후 반영한다.</dd></div>
+              <div><dt>발표 피드백</dt><dd>피드백을 받은 뒤 반영한 항목을 이곳에 기록한다.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-width site-footer">
+    <p>SLAMDunk <span aria-hidden="true">·</span> 공간지능특론 프로젝트</p>
+    <a href="#top">맨 위로</a>
+  </footer>
+</body>
+</html>
