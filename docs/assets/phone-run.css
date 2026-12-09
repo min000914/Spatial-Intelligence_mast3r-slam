@@ -1,0 +1,88 @@
+.phone-run .section-heading { margin-bottom: 1.5rem; }
+
+.phone-run .phone-pair,
+.phone-run .phone-cloud { margin: 0; }
+
+.phone-run .phone-photos {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--white);
+  border-radius: var(--radius);
+}
+
+.phone-run figure a { display: block; }
+.phone-run figure a:focus-visible { outline-offset: -4px; }
+
+.phone-run figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.phone-run .phone-frame-labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.3%;
+  padding: .75rem 0;
+  color: var(--ink);
+  font-size: .9rem;
+  font-weight: 650;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-run .phone-data {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.35rem;
+  margin: 1.5rem 0 2rem;
+}
+
+.phone-run .phone-data > div {
+  padding-top: .8rem;
+  border-top: 1px solid var(--line);
+}
+
+.phone-run .phone-data dt,
+.phone-run .phone-outcome h3 {
+  margin: 0 0 .35rem;
+  color: var(--ink);
+  font-weight: 720;
+}
+
+.phone-run .phone-data dd,
+.phone-run .phone-outcome p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.62;
+}
+
+.phone-run .phone-data strong,
+.phone-run .phone-outcome strong { color: var(--ink); }
+
+.phone-run .phone-outcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 3rem);
+}
+
+.phone-run .phone-cloud img { border-radius: var(--radius); }
+.phone-run .phone-outcome p + p { margin-top: .7rem; }
+
+@media (max-width: 720px) {
+  .phone-run .phone-data,
+  .phone-run .phone-outcome { grid-template-columns: 1fr; }
+
+  .phone-run .phone-data { gap: .85rem; margin: 1.1rem 0 1.5rem; }
+  .phone-run .phone-frame-labels { padding: .55rem 0; font-size: .76rem; }
+}
+
+.phone-intermediates { margin: 0 0 2rem; padding: .8rem 0; border-block: 1px solid var(--line); }
+.phone-intermediates summary { color: var(--accent-dark); font-weight: 650; cursor: pointer; }
+.phone-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0; align-items: start; }
+.phone-figures img { border-radius: 8px; }
+.phone-intermediates p { color: var(--muted); margin: .55rem 0; }
+@media (max-width: 720px) {
+  .phone-figures { grid-template-columns: 1fr; }
+}

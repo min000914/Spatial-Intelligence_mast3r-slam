@@ -38,7 +38,7 @@
       title: '비교할 두 RGB 프레임', page: 3, paper: '논문 §3.1',
       description: '연속 영상에서 현재 프레임을 활성 키프레임과 비교한다. 키프레임은 이전 관측을 대표하며, 여러 현재 프레임에 재사용된다.',
       labels: (frame) => [`키프레임 #${frame.keyframe}`, `현재 프레임 #${frame.id}`],
-      caption: () => 'MASt3R가 받은 두 RGB 입력. 모델 입력에 맞춘 크기로 표시했다.',
+      caption: () => '왼쪽은 기준 사진, 오른쪽은 현재 사진이다. 추적 코드는 현재 사진을 첫 입력, 기준 사진을 두 번째 입력으로 사용한다.',
     },
     pointmaps: {
       title: '픽셀을 공통 좌표계의 3D 점으로', page: 3, paper: '논문 §3.1',
@@ -48,13 +48,13 @@
     },
     matches: {
       title: '광선과 특징으로 찾은 대응점', page: 3, paper: '논문 §3.2 · Fig. 2',
-      description: '광선 방향이 비슷한 픽셀을 찾고 주변 특징으로 위치를 정교화한다. 신뢰도와 거리 조건을 통과한 대응점으로 카메라 자세를 계산한다.',
+      description: '선 하나는 두 사진에서 같은 표면을 보았다고 추정한 픽셀 한 쌍이다. 방향으로 후보를 찾고 주변 특징으로 다듬은 뒤, 유효한 쌍을 자세 추정에 쓴다.',
       labels: (frame) => [`키프레임 #${frame.keyframe}`, `현재 프레임 #${frame.id}`],
       caption: (frame) => `자세 추정에 사용한 유효 대응 ${number.format(frame.matchCount)}개 중 화면에 고르게 분포한 일부를 선으로 표시했다.`,
     },
     fusion: {
-      title: '추정한 자세로 관측을 융합', page: 4, paper: '논문 §3.3 · Fig. 4',
-      description: '새 관측을 키프레임의 좌표계로 옮긴 뒤 신뢰도에 따라 기존 pointmap에 더한다. 같은 기준 지도를 유지하면서 다음 프레임을 추적할 수 있다.',
+      title: '같은 키프레임 픽셀의 3D 위치 갱신', page: 5, paper: '논문 §3.3 · 식 (8)',
+      description: '키프레임의 한 픽셀에는 기존 3D 위치가 저장돼 있다. 그 픽셀에 대한 새 예측을 키프레임 좌표계로 옮겨 두 위치의 신뢰도 가중 평균을 구한다.',
       labels: (frame) => [`키프레임 #${frame.keyframe} · 융합 전`, `키프레임 #${frame.keyframe} · 융합 후`],
       caption: () => '같은 좌표계와 축척에서 비교한 융합 전후. 오른쪽 연두색 점은 추정한 현재 카메라 위치다.',
     },
@@ -101,7 +101,6 @@
       if (frame.candidateCount) return `후보 ${frame.candidateCount}개를 검사했다. 이 시점에 새로 채택된 재방문 연결은 없다.`;
       return '이 시점에는 새 재방문 연결이 기록되지 않았다.';
     }
-    if (frame.status === 'init') return '첫 RGB 프레임을 두 입력으로 사용해 초기 pointmap을 만든다.';
     return '이 시점은 추적 상태를 회복하는 구간이다. 정상 추적 중에 계산하는 두 영상의 중간 결과는 다른 시점에서 확인할 수 있다.';
   }
 
@@ -141,6 +140,7 @@
     } catch {
       if (request !== revision) return;
       stop();
+      panel.setAttribute('aria-busy', 'false');
       stateLabel.textContent = '이 시점의 이미지를 불러오지 못했습니다. 시간 위치를 다시 선택해 주세요.';
       return;
     }
@@ -152,7 +152,12 @@
     const event = frame.loop ? ` · 재방문 연결 ${frame.loopEdges.length}개 채택` : '';
     stateLabel.textContent = `프레임 #${frame.id} · ${status[frame.status]}${event}`;
     stageTitle.textContent = selected.title;
-    stageDescription.textContent = asset ? selected.description : `${selected.description} ${missingStage(frame, stage)}`;
+    if (frame.status === 'init' && !asset) {
+      stageTitle.textContent = '첫 사진 한 장으로 기준 지도 만들기';
+      stageDescription.textContent = '첫 사진을 양쪽 입력으로 사용해 초기 포인트맵과 그 신뢰도를 저장한다. 다음 시점부터 새 사진을 이 키프레임과 비교한다.';
+    } else {
+      stageDescription.textContent = asset ? selected.description : missingStage(frame, stage);
+    }
     stageFigure.hidden = !asset;
     if (asset) {
       const [left, right] = selected.labels(frame);
@@ -161,8 +166,13 @@
       stageCaption.textContent = selected.caption(frame);
       setImage(stageImage, asset, `${selected.title}. 왼쪽 ${left}, 오른쪽 ${right}.`);
     }
-    paperLink.href = `${source}#page=${selected.page}`;
-    paperLink.textContent = selected.paper;
+    if (frame.status === 'init' && !asset) {
+      paperLink.href = 'https://openaccess.thecvf.com/content/CVPR2025/supplemental/Murai_MASt3R-SLAM_Real-Time_Dense_CVPR_2025_supplemental.pdf#page=2';
+      paperLink.textContent = '보충자료 §9 · 초기화';
+    } else {
+      paperLink.href = `${source}#page=${selected.page}`;
+      paperLink.textContent = selected.paper;
+    }
     rayLink.hidden = stage !== 'matches';
     panel.setAttribute('aria-busy', 'false');
     if (playing) advance();
@@ -204,7 +214,9 @@
       render();
     });
   }
-  rayLink.addEventListener('click', () => { document.querySelector('#matching').open = true; });
+  for (const link of document.querySelectorAll('a[href="#matching"]')) {
+    link.addEventListener('click', () => { document.querySelector('#matching').open = true; });
+  }
   document.querySelector('#replay-metadata').textContent =
     `${metadata.sequence}의 전체 RGB 목록을 공식 구현으로 실행했다. 처리한 첫 프레임부터 마지막 프레임까지 ${frames[last].time.toFixed(1)}초다. RGB 프레임을 ${metadata.subsample}장마다 1장씩 처리했고 카메라 내부 보정값은 입력하지 않았다. ${metadata.gpu} · PyTorch ${metadata.pytorch} · CUDA ${metadata.cuda}.`;
   document.querySelector('#replay-source').href = `https://github.com/rmurai0610/MASt3R-SLAM/tree/${metadata.commit}`;

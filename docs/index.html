@@ -3,10 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="SLAMDunk의 MASt3R-SLAM 논문 해설. 실제 TUM 영상이 대응점, 카메라 궤적, 밀집 3D 지도로 이어지는 과정을 시간순으로 살펴봅니다.">
+  <meta name="description" content="책상 모서리의 픽셀 대응부터 카메라 추적과 점군 융합까지 MASt3R-SLAM의 여덟 단계를 살펴봅니다. TUM 영상과 팀이 직접 촬영한 휴대폰 영상의 실행 결과를 함께 제공합니다.">
   <meta name="theme-color" content="#f8f9fc">
   <title>MASt3R-SLAM · SLAMDunk</title>
   <link rel="stylesheet" href="./assets/styles.css">
+  <link rel="stylesheet" href="./assets/desk-lab.css">
+  <link rel="stylesheet" href="./assets/method-guide.css">
+  <link rel="stylesheet" href="./assets/confidence/probe.css">
+  <link rel="stylesheet" href="./assets/visual-front.css">
+  <link rel="stylesheet" href="./assets/visual-back.css">
+  <link rel="stylesheet" href="./assets/phone-run.css">
+  <script defer src="./assets/desk-lab.js"></script>
+  <script defer src="./assets/confidence/samples.js"></script>
+  <script defer src="./assets/confidence/probe.js"></script>
+  <script defer src="./assets/method-navigation.js"></script>
+  <script defer src="./assets/visual-front.js"></script>
+  <script defer src="./assets/visual-back.js"></script>
   <script defer src="./assets/replay/manifest.js"></script>
   <script defer src="./assets/timeline.js"></script>
   <script defer src="./assets/ray-demo.js"></script>
@@ -17,10 +29,12 @@
     <div class="page-width header-inner">
       <a class="wordmark" href="#top"><span class="wordmark-icon" aria-hidden="true"></span>SLAMDunk</a>
       <nav aria-label="페이지 목차">
-        <a href="#replay">실행 타임라인</a>
-        <a href="#pipeline">방법</a>
-        <a href="#evidence">실험</a>
-        <a href="#references">출처</a>
+        <a href="#desk-lab">픽셀 실습</a>
+        <a href="#confidence-lab">신뢰도 지도</a>
+        <a href="#pipeline">방법 8단계</a>
+        <a href="#replay">TUM 재생</a>
+        <a href="#phone-run">휴대폰 실험</a>
+        <a href="#evidence">논문 결과</a>
       </nav>
     </div>
   </header>
@@ -31,143 +45,487 @@
         <p class="eyebrow">공간지능특론 논문 해설 <span aria-hidden="true">·</span> <span lang="en">CVPR 2025</span></p>
         <h1 id="project-title">MASt3R<span>-</span>SLAM</h1>
         <p class="paper-subtitle" lang="en">Real-Time Dense SLAM with 3D Reconstruction Priors</p>
-        <p class="hero-summary">두 장의 영상에서 얻은 3D 예측을 모아, 카메라의 궤적과 주변 공간을 복원하는 방법.</p>
+        <p class="hero-summary">두 사진에서 책상 모서리처럼 같은 표면을 본 픽셀들을 찾아 카메라 움직임을 추정합니다. 픽셀 하나의 3D 위치가 방 전체의 지도로 이어지는 과정을 따라가 보세요.</p>
         <p class="hero-byline">SLAMDunk <span aria-hidden="true">·</span> 민창기, 이상현</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#replay">실행 따라가기</a>
-          <a class="button" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf">논문 PDF</a>
-          <a class="button" href="https://github.com/rmurai0610/MASt3R-SLAM">공식 코드</a>
+          <a class="button button-primary" href="#desk-lab">책상 모서리로 시작하기 <span aria-hidden="true">↓</span></a>
+          <a class="button" href="#phone-run">실제 복원 결과</a>
+        </div>
+        <div class="hero-sources">
+          <a href="./assets/mast3r-slam-guide-ko.pdf" download>한국어 해설 PDF · 13쪽</a>
+          <a href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf">논문 원문</a>
+          <a href="https://github.com/rmurai0610/MASt3R-SLAM">공식 코드</a>
         </div>
       </div>
 
       <figure class="hero-figure">
         <div class="map-frame">
           <div class="map-label">
-            <span lang="en">TUM RGB-D · FREIBURG1_ROOM</span>
-            <span>SLAMDunk 실행 결과</span>
+            <span>팀 촬영 · 실내 복원</span>
+            <span>최종 키프레임 74장</span>
           </div>
-          <img class="hero-map" src="./assets/replay/final.webp" width="840" height="490" alt="TUM 사무실의 컬러 3D 점군 위에 연두색 키프레임 궤적이 겹쳐진 최종 결과">
+          <img class="hero-map" src="./assets/phone-run/final-cloud.webp" width="840" height="490" alt="팀이 촬영한 실내의 책상과 벽, 카메라 궤적이 담긴 컬러 점군">
+          <div class="hero-input-photo"><img src="./assets/method-photos/front-current.webp" alt="현재 프레임에 담긴 바닥과 책상" width="512" height="288"><span>입력 사진 #1078</span></div>
           <div class="map-legend" aria-hidden="true">
             <span><i class="map-key geometry-key"></i>3D 점군</span>
             <span><i class="map-key trajectory-key"></i>키프레임 궤적</span>
           </div>
         </div>
-        <figcaption>사무실을 한 바퀴 도는 RGB 영상에서 복원한 컬러 점군과 추정 키프레임 궤적. <a href="#run-details">팀 실행 조건과 출처</a></figcaption>
+        <figcaption>작은 사진은 영상의 한 프레임, 큰 그림은 같은 영상 전체에서 얻은 3D 지도다. <a href="#phone-run">휴대폰 실행 기록</a></figcaption>
       </figure>
     </section>
 
-    <section id="replay" class="page-width content-section" aria-labelledby="replay-title">
+    <section class="page-width content-section desk-lab" id="desk-lab" aria-labelledby="desk-lab-title">
       <div class="section-heading">
-        <p class="eyebrow" lang="en">TUM RGB-D · Team Run</p>
-        <h2 id="replay-title">한 시퀀스, 입력부터 지도까지</h2>
-        <p class="section-lead">시간을 움직여 실제 입력과 누적 지도를 함께 살펴보세요. 아래 단계에서 같은 시점의 pointmap, 대응점, 융합 또는 재방문 연결을 볼 수 있습니다.</p>
+        <h2 id="desk-lab-title">책상 모서리 하나로 보는 좌표와 융합</h2>
+        <p class="section-lead">카메라가 앞으로 가면 같은 모서리는 사진의 어디에 보일까? 모서리를 첫 카메라 앞 3.00 m, 오른쪽 0.60 m에 놓은 모형으로 픽셀 주소와 지도 갱신값을 직접 계산해 보자.</p>
       </div>
+      <div class="desk-workbench">
+        <div class="desk-observe">
+          <div class="desk-view-pair">
+            <figure class="desk-view">
+              <div class="desk-view-title"><strong>첫 사진</strong><span>기준 키프레임</span></div>
+              <svg viewBox="0 0 260 180" aria-hidden="true" focusable="false">
+                  <rect width="260" height="180" fill="#eef0f6"/>
+                  <path d="M0 111h260v69H0z" fill="#e4e5ea"/>
+                  <polygon class="window-frame" points="0.00,28.89 63.89,28.89 63.89,83.33 0.00,83.33"/>
+                  <polygon class="window-glass" points="2.60,31.54 28.76,31.54 28.76,80.52 2.60,80.52"/>
+                  <polygon class="window-glass" points="32.10,31.54 61.04,31.54 61.04,80.52 32.10,80.52"/>
+                  <polygon class="desk-shadow" points="62.86,144.29 172.86,144.29 176.27,171.19 23.73,171.19"/>
+                  <polygon class="desk-leg" points="57.68,87.91 62.59,87.91 62.59,133.25 57.68,133.25"/>
+                  <polygon class="desk-leg" points="138.54,87.91 143.45,87.91 143.45,133.25 138.54,133.25"/>
+                  <polygon class="desk-leg" points="44.92,103.93 51.31,103.93 51.31,163.93 44.92,163.93"/>
+                  <polygon class="desk-leg" points="150.16,103.93 156.56,103.93 156.56,163.93 150.16,163.93"/>
+                  <polygon class="desk-front" points="33.00,100.00 160.00,100.00 160.00,108.00 33.00,108.00"/>
+                  <polygon class="desk-side" points="160.00,100.00 143.90,85.37 143.90,91.22 160.00,108.00"/>
+                  <polygon class="desk-top" points="33.00,100.00 160.00,100.00 143.90,85.37 50.98,85.37"/>
+                  <polygon class="book-stack" points="62.50,91.48 87.22,91.48 88.00,88.00 64.80,88.00"/>
+                  <polygon class="book-cover" points="62.50,89.77 87.22,89.77 88.00,86.80 64.80,86.80"/>
+                  <polygon class="desk-note" points="107.08,93.54 128.32,93.45 126.45,90.08 106.61,90.08"/>
+                  <g class="desk-mark" transform="translate(160.0 100)" >
+                    <circle r="6.5" fill="white" stroke="#643099" stroke-width="1.8"/><circle r="2.3" fill="#643099"/>
+                    <path d="M5 -5l10 -12h12" stroke="#643099" fill="none" stroke-width="1.2"/>
+                    <text x="30" y="-14" font-size="12" font-weight="750" fill="#502977">A</text>
+                  </g>
+                </svg>
+              <figcaption><b>A</b> <span>(160, 100)</span> <span class="desk-unit">픽셀</span></figcaption>
+            </figure>
+            <figure class="desk-view">
+              <div class="desk-view-title"><strong>둘째 사진</strong><span>현재 프레임</span></div>
+              <svg viewBox="0 0 260 180" aria-hidden="true" focusable="false">
+                  <rect width="260" height="180" fill="#eef0f6"/>
+                  <path d="M0 111h260v69H0z" fill="#e4e5ea"/>
+                  <polygon class="window-frame" data-desk-points="-1.8,-1.28,5.4 -0.65,-1.28,5.4 -0.65,-0.3,5.4 -1.8,-0.3,5.4" points="-22.73,12.73 55.68,12.73 55.68,79.55 -22.73,79.55"/>
+                  <polygon class="window-glass" data-desk-points="-1.75,-1.23,5.39 -1.28,-1.23,5.39 -1.28,-0.35,5.39 -1.75,-0.35,5.39" points="-19.59,15.95 12.53,15.95 12.53,76.08 -19.59,76.08"/>
+                  <polygon class="window-glass" data-desk-points="-1.22,-1.23,5.39 -0.7,-1.23,5.39 -0.7,-0.35,5.39 -1.22,-0.35,5.39" points="16.63,15.95 52.16,15.95 52.16,76.08 16.63,76.08"/>
+                  <polygon class="desk-shadow" data-desk-points="-0.52,0.62,4.2 1.02,0.62,4.2 0.75,0.7,2.95 -0.75,0.7,2.95" points="51.25,158.12 195.62,158.12 215.38,207.69 -15.38,207.69"/>
+                  <polygon class="desk-leg" data-desk-points="-0.56,-0.16,3.97 -0.495,-0.16,3.97 -0.495,0.44,3.97 -0.56,0.44,3.97" points="43.43,83.84 50.00,83.84 50.00,144.44 43.43,144.44"/>
+                  <polygon class="desk-leg" data-desk-points="0.51,-0.16,3.97 0.575,-0.16,3.97 0.575,0.44,3.97 0.51,0.44,3.97" points="151.52,83.84 158.08,83.84 158.08,144.44 151.52,144.44"/>
+                  <polygon class="desk-leg" data-desk-points="-0.56,0.04,3.05 -0.495,0.04,3.05 -0.495,0.65,3.05 -0.56,0.65,3.05" points="18.05,105.85 27.56,105.85 27.56,195.12 18.05,195.12"/>
+                  <polygon class="desk-leg" data-desk-points="0.51,0.04,3.05 0.575,0.04,3.05 0.575,0.65,3.05 0.51,0.65,3.05" points="174.63,105.85 184.15,105.85 184.15,195.12 174.63,195.12"/>
+                  <polygon class="desk-front" data-desk-points="-0.67,0,3 0.6,0,3 0.6,0.08,3 -0.67,0.08,3" points="-0.50,100.00 190.00,100.00 190.00,112.00 -0.50,112.00"/>
+                  <polygon class="desk-side" data-desk-points="0.6,0,3 0.6,-0.2,4.1 0.6,-0.12,4.1 0.6,0.08,3" points="190.00,100.00 158.06,80.65 158.06,88.39 190.00,112.00"/>
+                  <polygon class="desk-top" data-desk-points="-0.67,0,3 0.6,0,3 0.6,-0.2,4.1 -0.67,-0.2,4.1" points="-0.50,100.00 190.00,100.00 158.06,80.65 35.16,80.65"/>
+                  <polygon class="book-stack" data-desk-points="-0.44,-0.1,3.52 -0.15,-0.1,3.52 -0.15,-0.15,3.75 -0.44,-0.15,3.75" points="47.62,88.10 82.14,88.10 83.64,83.64 52.00,83.64"/>
+                  <polygon class="book-cover" data-desk-points="-0.44,-0.12,3.52 -0.15,-0.12,3.52 -0.15,-0.165,3.75 -0.44,-0.165,3.75" points="47.62,85.71 82.14,85.71 83.64,82.00 52.00,82.00"/>
+                  <polygon class="desk-note" data-desk-points="0.08,-0.073,3.39 0.32,-0.074,3.39 0.32,-0.12,3.63 0.08,-0.12,3.63" points="110.04,90.84 140.17,90.71 136.50,86.31 109.13,86.31"/>
+                  <g class="desk-mark" transform="translate(190.0 100)" data-desk-marker>
+                    <circle r="6.5" fill="white" stroke="#643099" stroke-width="1.8"/><circle r="2.3" fill="#643099"/>
+                    <path d="M5 -5l10 -12h12" stroke="#643099" fill="none" stroke-width="1.2"/>
+                    <text x="30" y="-14" font-size="12" font-weight="750" fill="#502977">B</text>
+                  </g>
+                </svg>
+              <figcaption><b>B</b> <span data-desk-b-pixel>(190, 100)</span> <span class="desk-unit">픽셀</span></figcaption>
+            </figure>
+          </div>
+          <p class="desk-pair-caption">첫 사진 <b>A</b>와 둘째 사진 <b>B</b>는 같은 모서리를 본 두 픽셀이다. 이 두 주소를 한 쌍으로 기록하는 것이 <strong>매칭</strong>이다.</p>
+          <div class="desk-control" hidden data-desk-control>
+            <label for="desk-forward">두 번째 카메라를 앞으로 이동</label>
+            <output id="desk-movement" for="desk-forward">1.00 m</output>
+            <input id="desk-forward" type="range" min="0" max="1" value="1" step="0.05" aria-describedby="desk-model-note">
+            <div class="desk-endpoints" aria-hidden="true"><span>같은 자리 · 0 m</span><span>앞으로 1 m</span></div>
+          </div>
+          <div class="desk-distance">
+            <h3>두 카메라에서 모서리까지</h3>
+            <p>깊이 <var>z</var>는 카메라의 앞쪽 축을 따라 잰 길이다. 두 줄의 오른쪽 끝은 같은 모서리이고, 원은 각 카메라의 위치다.</p>
+            <div class="desk-ruler" role="group" aria-label="두 기준에서 잰 모형의 깊이">
+              <div class="desk-ruler-row"><span>첫 카메라</span><span class="desk-axis" aria-hidden="true"><i></i></span><strong>3.00 m</strong></div>
+              <div class="desk-ruler-row desk-ruler-current"><span>둘째 카메라</span><span class="desk-axis" aria-hidden="true"><i></i></span><strong><span data-desk-true-depth>2.00</span> m</strong></div>
+            </div>
+          </div>
+          <details class="desk-projection">
+            <summary>모서리의 픽셀 주소 계산</summary>
+            <div>
+              <p>가로 주소 <var>u</var>는 <b>광축의 가로 주소 + 초점거리 × 오른쪽 거리 ÷ 깊이</b>다. 이 모형은 광축을 (100, 100) 픽셀, 초점거리를 300픽셀로 정했다. 모서리의 높이가 광축과 같아서 세로 주소는 항상 100이다.</p>
+              <dl>
+                <div><dt>첫 사진 A</dt><dd>100 + 300 × 0.60 ÷ 3.00 = <b>160</b></dd></div>
+                <div><dt>둘째 사진 B</dt><dd>100 + 300 × 0.60 ÷ <span data-desk-true-depth>2.00</span> → <b data-desk-u>190</b></dd></div>
+              </dl>
+              <p>가로 주소는 가장 가까운 정수 픽셀로 반올림한다. 여기서는 모형의 카메라를 알고 있으므로 이 식으로 그림을 그릴 수 있다. 비보정 SLAM에서는 모델이 출력한 3D 점의 방향으로 후보 픽셀을 찾는다.</p>
+            </div>
+          </details>
+        </div>
+        <div class="desk-fusion">
+          <h3>첫 사진 A의 깊이 갱신</h3>
+          <p>첫 지도에 저장한 깊이는 <strong>3.00 m</strong>다. 이 실습에서는 모델의 새 예측이 모형의 실제 깊이보다 <strong>0.10 m 크게</strong> 나왔다고 가정한다.</p>
+          <dl class="desk-depths">
+            <div><dt>둘째 카메라에서 잰 모형 깊이</dt><dd>3.00 − <span data-desk-shift>1.00</span> = <b><span data-desk-true-depth>2.00</span> m</b></dd></div>
+            <div><dt>새 깊이 예측 · 가정한 오차 적용</dt><dd><span data-desk-true-depth>2.00</span> + 0.10 = <b><span data-desk-estimate>2.10</span> m</b></dd></div>
+            <div><dt>첫 카메라 기준으로 변환</dt><dd><span data-desk-estimate>2.10</span> + <span data-desk-shift>1.00</span> = <b>3.10 m</b></dd></div>
+          </dl>
+          <p class="desk-transform-note">이동량을 다시 더하면 두 깊이의 원점이 같아진다. 이 모형에서는 점의 위치와 예측 오차를 고정했으므로, 카메라를 옮겨도 변환한 값은 3.10 m다.</p>
+          <div class="desk-control desk-weight" hidden data-desk-control>
+            <label for="desk-weight">새 예측의 신뢰도 <var>C</var>를 바꿔 보기</label>
+            <output for="desk-weight" id="desk-weight-value">1</output>
+            <input id="desk-weight" type="range" min="1" max="9" value="1" step="1" aria-describedby="desk-weights-note">
+          </div>
+          <div class="desk-mix">
+            <div class="desk-mix-bar" aria-hidden="true"><span></span><i></i></div>
+            <div class="desk-mix-key">
+              <span><i></i>기존 지도 <b data-desk-old-share>75%</b></span>
+              <span><i></i>새 예측 <b data-desk-new-share>25%</b></span>
+            </div>
+          </div>
+          <div class="desk-result">
+            <span>융합 후 깊이</span><strong><span data-desk-result>3.025</span> m</strong>
+            <p>(3 × 3.00 + <span data-desk-c>1</span> × 3.10) ÷ (3 + <span data-desk-c>1</span>)</p>
+          </div>
+          <p class="desk-hint" id="desk-weights-note">기존 누적 가중치는 3으로 두었다. 새 예측이 차지하는 비중은 <span data-desk-c>1</span> ÷ (3 + <span data-desk-c>1</span>)이다. 갱신 후에는 합계 <b data-desk-sum>4</b>를 다음 관측의 기존 가중치로 쓴다.</p>
+          <a class="desk-confidence-link" href="#confidence-lab">실제 사진에서 모델이 출력한 C와 Q 살펴보기 <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <p class="desk-footnote" id="desk-model-note">여기서 C는 가중 평균을 실험하기 위해 정한 점수다. 실제 실행에서는 MASt3R가 픽셀마다 위치 신뢰도 C와 매칭 특징 신뢰도 Q를 각각 출력한다. <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=5">논문 §3.3 · 식 (8)</a></p>
+    </section>
 
-      <div class="replay-card" id="replay-card" hidden>
-        <div class="replay-controls">
-          <div class="replay-actions">
-            <button class="button button-primary" type="button" id="replay-play">재생</button>
-            <button class="button" type="button" id="replay-loop" hidden>재방문 장면</button>
-            <button class="button" type="button" id="replay-last">최종 결과</button>
-          </div>
-          <div class="replay-seek">
-            <label for="replay-time">영상 시간</label>
-            <output id="replay-position" for="replay-time" aria-live="off"></output>
-            <input type="range" id="replay-time" min="0" max="0" value="0" aria-describedby="replay-state">
+    <section id="confidence-lab" class="page-width content-section confidence-lab" aria-labelledby="confidence-title">
+      <div class="section-heading">
+        <p class="eyebrow">팀 촬영 영상 · 키프레임 #1068</p>
+        <h2 id="confidence-title">같은 픽셀에 신뢰도가 왜 두 개일까?</h2>
+        <p class="section-lead">MASt3R는 한 픽셀에 대해 서로 다른 두 질문에 답한다. <strong>“이 표면의 3D 위치를 얼마나 믿을까?”</strong>가 C이고, <strong>“다른 사진에서 짝을 찾을 때 이 픽셀의 특징을 얼마나 믿을까?”</strong>가 Q다. 팀 영상에서 기록한 두 점수를 같은 위치에서 읽어 보자.</p>
+      </div>
+      <div class="score-probe">
+        <div class="score-probe-header">
+          <div><h3>사진 위에서 점수 읽기</h3><p>기준 사진 #1068과 현재 사진 #1078을 함께 추론했을 때, 기준 사진의 픽셀에 나온 결과다.</p></div>
+          <div class="score-modes" role="group" aria-label="색으로 볼 점수" data-score-control hidden>
+            <button type="button" aria-pressed="true" data-score-mode="geometry">위치 신뢰도 C</button>
+            <button type="button" aria-pressed="false" data-score-mode="matching">매칭 신뢰도 Q</button>
           </div>
         </div>
-        <div id="replay-views" class="replay-views" aria-busy="false">
-          <p id="replay-state" class="replay-state"></p>
-          <div class="replay-panels">
-            <figure>
-              <img id="replay-rgb" width="512" height="384" alt="">
-              <figcaption>현재 RGB 입력</figcaption>
-            </figure>
-            <figure>
-              <img id="replay-map" width="840" height="490" alt="">
-              <figcaption id="replay-map-caption">누적 점군과 키프레임 궤적</figcaption>
-            </figure>
+        <div class="score-views">
+          <figure>
+            <div class="score-canvas" data-score-surface>
+              <img src="./assets/method-photos/front-key.webp" alt="가구와 원형 물체가 보이는 팀 촬영 실내 사진" width="512" height="288" loading="lazy">
+              <span class="score-cross" aria-hidden="true"></span>
+            </div><figcaption>원본 사진 · 512 × 288픽셀</figcaption>
+          </figure>
+          <figure>
+            <div class="score-canvas" data-score-surface>
+              <img id="score-heatmap" src="./assets/confidence/geometry.png" alt="기준 사진의 픽셀별 3D 위치 신뢰도 분포" width="512" height="288" loading="lazy">
+              <span class="score-cross" aria-hidden="true"></span>
+            </div>
+            <figcaption class="score-key"><span id="score-map-label">위치 신뢰도 C</span><span class="score-ramp" aria-hidden="true"></span><span id="score-scale-label">낮음 1.0 · 높음 6.5 이상</span></figcaption>
+          </figure>
+        </div>
+        <div class="score-sampling" data-score-control hidden>
+          <p>사진이나 색 지도를 눌러 위치를 고른다. 아래 지점으로 바로 이동할 수도 있다.</p>
+          <div class="score-landmarks" role="group" aria-label="사진 속 지점 선택">
+            <button type="button" data-score-point="252,144" aria-pressed="true">가운데 바닥</button>
+            <button type="button" data-score-point="42,66" aria-pressed="false">왼쪽 수납장</button>
+            <button type="button" data-score-point="276,114" aria-pressed="false">바닥의 원형 물체</button>
+            <button type="button" data-score-point="390,156" aria-pressed="false">오른쪽 가구</button>
           </div>
-          <div class="replay-stage" aria-labelledby="replay-stage-title">
-            <div class="replay-stage-picker" id="replay-stages" role="group" aria-label="파이프라인 단계">
-              <button type="button" aria-pressed="true" data-stage="pair">입력</button>
-              <button type="button" aria-pressed="false" data-stage="pointmaps">Pointmap</button>
-              <button type="button" aria-pressed="false" data-stage="matches">대응점</button>
-              <button type="button" aria-pressed="false" data-stage="fusion">추적·융합</button>
-              <button type="button" aria-pressed="false" data-stage="loop">루프 클로저</button>
-            </div>
-            <div class="replay-stage-copy">
-              <h3 id="replay-stage-title"></h3>
-              <p id="replay-stage-description"></p>
-            </div>
-            <figure id="replay-stage-figure" hidden>
-              <div class="replay-figure-labels" aria-hidden="true"><span id="replay-left-label"></span><span id="replay-right-label"></span></div>
-              <img id="replay-stage-image" alt="">
-              <figcaption id="replay-stage-caption"></figcaption>
-            </figure>
-            <div class="replay-stage-links">
-              <a class="source-link" id="replay-paper-section" href="https://arxiv.org/abs/2412.12392">논문 근거</a>
-              <a class="source-link" id="replay-ray-link" href="#matching" hidden>광선 방향 수식과 실습</a>
-            </div>
-          </div>
+        </div>
+        <div class="score-readings" aria-live="polite" aria-atomic="true">
+          <div class="score-address"><span>고른 픽셀 <i>(u, v)</i></span><strong id="score-address">(252, 144)</strong><small>왼쪽 위가 (0, 0). 오른쪽으로 u칸, 아래로 v칸</small></div>
+          <div><span>3D 위치 신뢰도 <b>C</b></span><strong id="score-c">1.4376</strong><small>이 픽셀의 새 3D 추정을 융합할 때 쓰는 가중치</small></div>
+          <div><span>매칭 신뢰도 <b>Q</b></span><strong id="score-q">1.0170</strong><small>다른 사진에서 찾은 짝의 Q와 함께 쓰는 점수</small></div>
+        </div>
+        <div class="score-fine">
+          <details data-score-control hidden><summary>가로·세로 좌표로 고르기</summary>
+            <div class="score-coords"><label>가로 u <input id="score-u" type="range" min="0" max="510" step="6" value="252"></label><label>세로 v <input id="score-v" type="range" min="0" max="282" step="6" value="144"></label></div>
+          </details>
+          <p>색 지도는 전체 해상도다. 숫자는 6픽셀 간격의 가장 가까운 표본을 읽는다. 색상 범위의 상한을 넘은 점은 같은 밝기로 표시한다.</p>
         </div>
       </div>
-      <noscript><p>시간 탐색과 단계 전환에는 JavaScript가 필요합니다. 첫 화면에서 최종 결과를 볼 수 있습니다.</p></noscript>
-      <details class="run-details" id="run-details">
-        <summary>팀 실행 조건과 출처</summary>
-        <p id="replay-metadata">TUM RGB-D의 freiburg1_room 시퀀스에서 RGB 프레임을 사용했다.</p>
-        <p>영상은 모델 입력에 맞게 리사이즈한 화면이다. 점군은 브라우저에 표시할 수 있도록 표본을 뽑았다. 키프레임 궤적의 스케일은 단안 추정값이다.</p>
-        <p><a href="https://webshare.cvg.cit.tum.de/g/rgbd/dataset/">TUM RGB-D 데이터</a> · <a href="https://cvg.cit.tum.de/data/datasets/rgbd-dataset#license">Sturm 외 · CC BY 4.0</a> · <a id="replay-source" href="https://github.com/rmurai0610/MASt3R-SLAM">공식 구현</a></p>
+      <div class="score-explain">
+        <div><h3>점수는 누가 정할까?</h3><p>촬영할 때 사람이 입력하는 값은 없다. 모델은 두 사진을 작은 패치로 나눠 특징을 만들고, 서로의 관측을 참조한다. 학습된 출력층이 각 픽셀의 좌표·특징과 함께 <strong>기하용 원점수 a</strong>와 <strong>매칭용 원점수 b</strong>를 낸다.</p></div>
+        <div class="score-equations"><p><b>C = 1 + exp(a)</b><span>위치 예측에 붙인 가중치</span></p><p><b>Q = exp(b)</b><span>특징에 붙인 가중치</span></p><small>팀 실행의 모델 설정. exp는 원점수를 양의 값으로 바꾸는 지수함수다. 예컨대 원점수가 둘 다 0이면 C = 2, Q = 1이다.</small></div>
+      </div>
+      <details class="score-training"><summary>학습할 때 낮은 점수와 높은 점수는 어떻게 구분될까?</summary>
+        <p>학습 데이터에는 실제 3D 위치와 사진 사이의 대응 정보가 있다. 위치 학습에서는 같은 오차라도 높은 C를 붙이면 손실이 커진다. 반대로 모든 C를 낮추기만 하면 불리하도록 보상 항도 넣는다. 그래서 예측하기 쉬웠던 관측에는 상대적으로 높은 점수를 줄 수 있게 학습한다. 매칭 쪽도 올바른 짝의 특징을 구별하는 학습에 별도의 신뢰도 출력을 사용한다.</p>
+        <p>새 영상을 처리할 때는 정답을 알 수 없으므로 모델이 사진에서 이 점수들을 추정한다. 값이 1을 넘을 수도 있으며 정답일 확률이나 실제 오차의 길이로 환산할 수 없다. 실습의 슬라이더는 이미 출력된 C의 영향만 확인하는 가상 조절 장치다.</p>
+        <p class="score-refs"><a href="https://huggingface.co/naver/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric/blob/main/config.json">팀이 사용한 모델 설정</a><a href="https://github.com/naver/mast3r/blob/main/mast3r/catmlp_dpt_head.py">픽셀별 출력층</a><a href="https://github.com/naver/mast3r/blob/main/mast3r/losses.py">매칭 학습 손실</a><a href="https://github.com/naver/dust3r/blob/main/dust3r/losses.py">3D 위치 학습 손실</a></p>
       </details>
     </section>
 
-    <section id="pipeline" class="page-width content-section" aria-labelledby="pipeline-title">
+    <section id="pipeline" class="page-width content-section method-guide" aria-labelledby="pipeline-title">
       <div class="section-heading">
-        <p class="eyebrow" lang="en">Pipeline</p>
-        <h2 id="pipeline-title">영상에서 궤적과 지도로</h2>
+        <p class="eyebrow" lang="en">Method</p>
+        <h2 id="pipeline-title">첫 프레임에서 3D 지도까지</h2>
+        <p class="section-lead">한 대의 카메라로 책상 주위를 찍었다고 해보자. 모서리와 다리처럼 두 사진에 함께 보이는 점들을 찾아 카메라 움직임을 계산한다. 여러 위치에서 본 모서리를 한 방의 좌표에 모으기까지 여덟 단계를 따라간다.</p>
       </div>
-      <div class="overview-grid">
-        <p class="section-lead">MASt3R는 두 영상의 픽셀을 같은 좌표계의 3D 점으로 예측한다. SLAM은 새 영상이 들어올 때마다 이미 관측한 점과 연결해 카메라 자세를 추정하고 지도를 갱신한다.</p>
-        <dl class="assumption-list">
-          <div><dt>입력</dt><dd>연속 단안 RGB 프레임. 깊이 센서나 IMU를 사용하지 않는다.</dd></div>
-          <div><dt>출력</dt><dd>카메라 자세의 시퀀스와 밀집 3D 점군.</dd></div>
-          <div><dt>카메라</dt><dd>한 프레임의 광선은 하나의 카메라 중심을 지난다. 내부 보정값이 있는 경우 해당 투영 모델을 활용한다.</dd></div>
-          <div><dt>장면</dt><dd>다른 프레임에서도 같은 장면 점을 다시 찾을 수 있어야 한다. 큰 움직임과 가림은 대응을 어렵게 만들 수 있다.</dd></div>
-        </dl>
+      <div class="guide-init">
+        <h3>첫 사진으로 기준 지도 만들기</h3>
+        <div>
+          <p>영상에서 꺼낸 사진 한 장이 <strong>프레임</strong>이고, 그중 지도에 보관해 기준으로 쓰는 사진이 <strong>키프레임</strong>이다. 시작할 때는 사진 I₁ 한 장뿐이다. 같은 사진을 MASt3R의 두 입력에 넣고, 각 픽셀에 보이는 표면의 3D 위치를 예측한다.</p>
+          <p>사진처럼 칸이 나뉘어 있고 각 칸에 색 대신 <strong>(x, y, z)</strong>가 들어간 배열이 <strong>포인트맵</strong>이다. 첫 키프레임은 이 배열과 신뢰도를 초기값으로 저장한다. <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/supplemental/Murai_MASt3R-SLAM_Real-Time_Dense_CVPR_2025_supplemental.pdf#page=2">보충자료 §9</a></p>
+        </div>
+        <figure class="guide-initial-figure">
+          <div><img src="./assets/method-photos/initial-rgb.webp" loading="lazy" width="512" height="288" alt="팀 영상의 첫 사진에 보이는 책상과 전자레인지"><span>첫 사진 #0 · 양쪽 입력에 사용</span></div>
+          <span class="guide-initial-arrow" aria-hidden="true">→</span>
+          <div><img src="./assets/method-photos/initial-map.webp" loading="lazy" width="768" height="432" alt="첫 사진에서 얻은 실내 표면의 3D 점을 다른 각도에서 본 모습"><span>첫 키프레임의 지도</span></div>
+          <figcaption>첫 사진에서는 서로 다른 두 시점의 시차를 잴 수 없다. 모델이 한 장으로 추정한 표면을 먼저 저장한다. 오른쪽은 초기화 기록에서 추출한 2,018개 점을 옆으로 돌려 본 그림이다.</figcaption>
+        </figure>
       </div>
-      <figure class="pipeline-figure">
-        <ol class="pipeline-stages">
-          <li>
-            <span class="stage-label">프론트엔드</span>
-            <h3>Pointmap 예측</h3>
-            <p>새 프레임과 현재 키프레임에서 픽셀별 3D 좌표와 매칭 특징을 얻는다.</p>
-          </li>
-          <li>
-            <span class="stage-label">프론트엔드</span>
-            <h3>대응점 탐색</h3>
-            <p>광선 방향으로 후보 위치를 찾고 주변 특징을 비교해 대응점을 정교화한다.</p>
-          </li>
-          <li>
-            <span class="stage-label">프론트엔드</span>
-            <h3>자세 추적·지도 융합</h3>
-            <p>대응점에 맞춰 자세를 추정하고, 변환한 3D 점을 신뢰도에 따라 융합한다.</p>
-          </li>
-          <li>
-            <span class="stage-label">백엔드</span>
-            <h3>루프 클로저·최적화</h3>
-            <p>새 키프레임의 재방문 후보를 검증하고 연결 그래프에서 키프레임 자세를 조정한다.</p>
-          </li>
-        </ol>
-        <figcaption>팀 제작 도식. 프론트엔드는 현재 프레임을 추적하고, 백엔드는 키프레임을 단위로 동작한다. <a href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=4">논문 §3.3–3.5 · Fig. 3</a></figcaption>
-      </figure>
-      <p class="pipeline-note"><strong>두 장의 3D 예측에서 긴 궤적으로.</strong> 같은 장면의 예측도 프레임 쌍마다 크기가 다를 수 있다. 카메라 자세에 회전·이동과 함께 스케일을 포함하는 <span class="math">Sim(3)</span>은 이러한 상대적 크기 차이를 조정한다. 절대 거리의 단위는 단안 영상만으로 보장되지 않는다. <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=3">논문 §3.1 · Eq. (1)</a></p>
+
+      <div class="guide-part">
+        <div class="guide-part-head"><h3>새 프레임을 받을 때</h3><button class="guide-toggle" type="button" data-method-toggle aria-controls="method-1 method-2 method-3 method-4 method-5 method-6 method-7 method-8" hidden>8단계 모두 펼치기</button></div>
+        <div class="guide-steps">
+          <details id="method-1" class="guide-step" open>
+            <summary><img class="guide-thumb" src="./assets/method-photos/front-current-points.webp" width="100" height="62" alt="" loading="lazy"><span class="guide-number">01</span><span class="guide-summary"><strong>두 사진의 3D 예측</strong><span>각 사진의 픽셀이 본 표면을 현재 카메라 기준으로 표현한다.</span></span></summary>
+            <div class="guide-body">
+              <p>현재 사진 I₂를 첫 입력에, 기준 사진 I₁을 둘째 입력에 넣는다. 두 출력은 각각 다른 사진의 픽셀 배열이지만 모두 카메라 2의 원점과 축을 쓴다. 예를 들어 <math aria-label="위첨자 1, 아래첨자 2인 엑스"><msubsup><mi>X</mi><mn>2</mn><mn>1</mn></msubsup></math>는 <strong>첫 사진의 각 픽셀이 본 점을 카메라 2 기준으로</strong> 적은 값이다. 위첨자는 사진 번호, 아래첨자는 좌표 기준이다.</p>
+              <figure class="vf-board" id="vf-infer">
+                <figcaption class="vf-heading"><span>팀 촬영 · 프레임 #1068 / #1078</span><strong>두 입력, 두 포인트맵, 한 좌표계</strong></figcaption>
+                <div class="vf-stage-line"><span><b>1</b> 현재 사진 #1078</span><i>+</i><span><b>2</b> 기준 사진 #1068</span><i>→</i><span>MASt3R 공동 추론</span></div>
+                <div class="vf-toolbar" hidden data-vf-tools><label for="vf-view">확인할 사진</label><select id="vf-view"><option value="current" data-frame="1078" data-xyz="(−0.053, 0.001, 2.975)" data-c="5.300" data-q="14.746">현재 사진의 출력 · #1078</option><option value="key" data-frame="1068" data-xyz="(−0.773, 0.679, 2.139)" data-c="1.438" data-q="1.017">기준 사진의 출력 · #1068</option></select></div>
+                <div class="vf-media-pair">
+                  <figure><div class="vf-image"><img data-vf-rgb src="./assets/method-photos/front-current.webp" width="512" height="288" loading="lazy" alt="팀 촬영 프레임 #1078"><span class="vf-pin" aria-hidden="true" style="left:49.32%;top:50.17%"></span></div><figcaption><b data-vf-frame>사진 #1078</b> 표시점은 픽셀 (252, 144)</figcaption></figure>
+                  <figure><div class="vf-image vf-dark"><img data-vf-pointmap src="./assets/method-photos/front-current-points.webp" width="480" height="360" loading="lazy" alt="프레임 #1078의 픽셀 배열에서 얻은 3D 점군"></div><figcaption><b>같은 사진의 포인트맵</b> 현재 카메라 #1078 기준</figcaption></figure>
+                </div>
+                <div class="vf-readout vf-readout-xyz">
+                  <div><span>표시점의 3D 좌표 <i>X</i></span><strong data-vf-xyz>(−0.053, 0.001, 2.975)</strong></div>
+                  <div><span>위치 신뢰도 <i>C</i></span><strong data-vf-c>5.300</strong></div>
+                  <div><span>특징 신뢰도 <i>Q</i></span><strong data-vf-q>14.746</strong></div>
+                </div>
+                <p class="vf-explain">사진을 바꾸어도 표시점의 주소 (252, 144)는 고정된다. 각 사진의 그 칸에는 다른 표면이 보일 수 있다. 모델은 두 사진에서 읽은 정보를 결합해 각 칸의 <i>X</i>, <i>C</i>, <i>D</i>, <i>Q</i>를 계산한다. 오른쪽은 6픽셀 간격으로 저장한 3D 표본을 색칠한 모습이다.</p>
+                <p class="vf-note">팀 기록에는 24차원 특징 <i>D</i>의 원소를 저장하지 않았다. <a href="#confidence-lab">실제 사진에서 신뢰도 값 읽기</a></p>
+              </figure>
+              <dl class="guide-signals">
+                <div><dt>X · 3D 위치</dt><dd>이 픽셀이 본 표면이 카메라를 기준으로 어디에 있는지 나타내는 세 숫자.</dd></div>
+                <div><dt>C · 위치 신뢰도</dt><dd>모델이 그 3D 위치 예측에 붙인 점수. 지도를 합칠 때 높은 쪽을 더 반영한다.</dd></div>
+                <div><dt>D · 픽셀 특징</dt><dd>다른 사진에서 같은 표면을 찾기 위해 비교하는 숫자 묶음.</dd></div>
+                <div><dt>Q · 매칭 신뢰도</dt><dd>이 특징이 짝 찾기에 얼마나 유용한지 나타내는 점수. 짝의 양쪽 점수를 함께 쓴다.</dd></div>
+              </dl>
+              <p>C와 Q는 모델이 학습한 서로 다른 점수로, 1보다 클 수 있다. 예를 들어 C가 3과 1이면 융합에서 두 관측에 3 대 1의 비중을 준다. ‘정답일 확률 3%’라는 뜻은 아니다.</p>
+            </div>
+          </details>
+          <details id="method-2" class="guide-step">
+            <summary><img class="guide-thumb" src="./assets/phone-run/matched-pixels.webp" width="100" height="62" alt="" loading="lazy"><span class="guide-number">02</span><span class="guide-summary"><strong>같은 표면의 픽셀 찾기</strong><span>첫 사진의 A칸과 둘째 사진의 B칸이 같은 모서리를 보는지 찾는다.</span></span></summary>
+            <div class="guide-body">
+              <p>A가 첫 사진의 (160, 100), B가 둘째 사진의 (190, 100)이라고 하자. 괄호 안의 두 수는 가로·세로 픽셀 주소다. <strong>A → B</strong>를 저장한다는 말은 첫 사진의 A칸을 조회하면 짝으로 찾은 둘째 사진의 B칸 주소가 나온다는 뜻이다.</p>
+              <figure class="vf-board" id="vf-match">
+                <figcaption class="vf-heading"><span>팀 촬영 · 실제 추적에 쓰인 대응 쌍</span><strong>한 줄의 선이 연결한 두 픽셀</strong></figcaption>
+                <div class="vf-toolbar" hidden data-vf-tools><label for="vf-match-choice">둘러볼 대응 쌍</label><select id="vf-match-choice"><option value="0" data-key="246,173" data-current="176,243" data-qkey="0.565" data-qcurrent="4.449" data-weight="1.586">바닥 중앙 · (246, 173)</option><option selected value="1" data-key="366,116" data-current="281,171" data-qkey="9.205" data-qcurrent="10.852" data-weight="9.995">책상 옆 · (366, 116)</option><option value="2" data-key="293,58" data-current="207,126" data-qkey="10.573" data-qcurrent="12.762" data-weight="11.616">장비 주변 · (293, 58)</option></select></div>
+                <div class="vf-frames-caption"><strong>기준 사진 #1068</strong><strong>현재 사진 #1078</strong></div>
+                <svg class="vf-pair-svg" viewBox="0 0 1040 288" role="img" aria-label="두 실제 입력 사진과 선택한 대응 픽셀을 잇는 선"><image width="512" height="288" href="./assets/method-photos/front-key.webp"/><image x="528" width="512" height="288" href="./assets/method-photos/front-current.webp"/><g data-vf-line stroke-linecap="round"><line x1="366" y1="116" x2="809" y2="171" stroke="#16484c" stroke-width="5.5"/><line x1="366" y1="116" x2="809" y2="171" stroke="#7effe3" stroke-width="2.6"/></g><g fill="#086a68" stroke="white" stroke-width="3"><circle data-vf-ring="key" cx="366" cy="116" r="6.8"/><circle data-vf-ring="current" cx="809" cy="171" r="6.8"/></g></svg>
+                <div class="vf-match-details"><div class="vf-loupes"><figure class="vf-loupe"><svg role="img" aria-label="기준 픽셀 A 선택한 픽셀 주변 확대" viewBox="328 96 76 40" data-vf-loupe="key"><image href="./assets/method-photos/front-key.webp" width="512" height="288"/><g data-vf-cross transform="translate(366 116)" fill="none" stroke="#ffffff" stroke-width=".9"><circle r="3.9" stroke="#12434c" stroke-width="1.5"/><circle r="3.9"/><path d="M-7 0h2 M5 0h2 M0 -7v2 M0 5v2"/></g></svg><figcaption>기준 픽셀 A <strong data-vf-address="key">(366, 116)</strong></figcaption></figure><figure class="vf-loupe"><svg role="img" aria-label="현재 픽셀 B 선택한 픽셀 주변 확대" viewBox="243 151 76 40" data-vf-loupe="current"><image href="./assets/method-photos/front-current.webp" width="512" height="288"/><g data-vf-cross transform="translate(281 171)" fill="none" stroke="#ffffff" stroke-width=".9"><circle r="3.9" stroke="#12434c" stroke-width="1.5"/><circle r="3.9"/><path d="M-7 0h2 M5 0h2 M0 -7v2 M0 5v2"/></g></svg><figcaption>현재 픽셀 B <strong data-vf-address="current">(281, 171)</strong></figcaption></figure></div>
+                  <div class="vf-equation"><span>양쪽 특징의 신뢰도 결합</span><strong>√(<b data-vf-qkey>9.205</b> × <b data-vf-qcurrent>10.852</b>) ≈ <b data-vf-weight>9.995</b></strong><small>이 실행의 매칭 신뢰도 기준 &gt; 1.5</small></div></div>
+                <p class="vf-explain">위 선 하나가 대응표의 한 줄이다. A가 본 점의 예상 방향으로 B의 후보를 찾고, 주변에서 <i>D</i> 벡터의 내적이 큰 위치를 고른다. 내적은 두 특징이 얼마나 비슷한지를 나타낸다. 그다음 A와 B의 <i>Q</i>에서 기하평균을 구한다. 이 값과 기하·위치 신뢰도 검사를 모두 통과한 쌍을 자세 추정에 쓴다.</p>
+                <p class="vf-note">초록 선과 두 확대창은 같은 픽셀 쌍을 표시한다. 계산값은 원래 점수로 구한 뒤 소수 셋째 자리까지 반올림했다.</p>
+              </figure>
+              <p>1단계의 두 새 포인트맵은 모두 카메라 2 기준이다. A의 3D점을 길이로 나누면 카메라 2에서 모서리를 보는 방향이 나온다. 둘째 사진에서 이 방향과 가까운 후보를 찾고, 3D 위치 차이가 큰 대응은 걸러낸다. 주변 후보의 특징 D를 비교해 짝의 위치를 다듬는다. 원래의 3D 좌표는 이후 단계에도 이용한다.</p>
+              <a class="source-link" href="#matching">광선 방향을 숫자로 비교하기</a>
+            </div>
+          </details>
+          <details id="method-3" class="guide-step">
+            <summary><img class="guide-thumb" src="./assets/method-photos/front-current.webp" width="100" height="62" alt="" loading="lazy"><span class="guide-number">03</span><span class="guide-summary"><strong>카메라 자세 추적</strong><span>여러 픽셀 쌍이 함께 맞도록 카메라의 이동과 회전, 상대 척도를 구한다.</span></span></summary>
+            <div class="guide-body">
+              <p>첫 키프레임 지도에서 A의 저장된 3D점을 읽고, 현재 사진의 포인트맵에서 그 짝 B의 새 3D점을 읽는다. 앞 점은 카메라 1 기준, 뒤 점은 카메라 2 기준이다. 책상·의자·창문에서 찾은 여러 쌍을 이용해 <strong>B의 점들을 어떤 규칙으로 옮기면 A 쪽에서 보던 방향과 맞는지</strong> 계산한다.</p>
+              <figure class="vf-board" id="vf-pose">
+                <figcaption class="vf-heading"><span>자세 계산 · 방향 오차와 상대 이동</span><strong>여러 점이 동의하는 카메라 자세</strong></figcaption>
+                <div class="vf-pose-pair">
+                  <div class="vf-panel"><h4>두 방향의 차이 줄이기 <small>수치 예시</small></h4>
+                    <svg class="vf-ray-svg" viewBox="0 0 320 169" role="img" aria-label="같은 표면을 향한 기존 관측 방향과 현재 자세 후보의 방향"><path d="M99 141V22 M63 141H264" fill="none" stroke="#bdc6d6" stroke-width="1.4"/><path d="M99 141V31" stroke="#18837d" stroke-width="3.5"/><path d="M99 141 L165 53" data-vf-trial-ray stroke="#6958bb" stroke-width="3.5" stroke-dasharray="6 4" fill="none"/><circle cx="99" cy="31" r="5" fill="#17877c"/><circle data-vf-trial-tip cx="165" cy="53" r="5" fill="#6958bb"/><circle cx="99" cy="141" r="5" fill="#243250"/><text x="17" y="27">기존 방향</text><text x="178" y="61">후보 방향</text><text x="22" y="160">카메라 중심</text></svg>
+                    <div class="vf-toolbar" hidden data-vf-tools><label for="vf-pose-choice">자세 후보</label><select id="vf-pose-choice"><option value="first">후보 1</option><option value="second">후보 2</option></select></div>
+                    <p class="vf-metric">방향 차이의 제곱합 <strong data-vf-residual>0.40</strong></p>
+                    <p class="vf-small">기존 단위 방향 (0, 1)과 후보 <span data-vf-rayvec>(0.60, 0.80)</span>을 두 성분씩 빼서 제곱한 뒤 더한다. 작은 값일수록 두 방향이 잘 맞는다.</p>
+                  </div>
+                  <div class="vf-panel"><h4>카메라 중심의 상대 위치 <small>팀 실행 기록</small></h4>
+                    <svg class="vf-axis-svg" viewBox="0 0 320 169" role="img" aria-label="키프레임 카메라 원점과 현재 카메라 중심의 위치를 x-z 평면에 표시"><g fill="none" stroke="#cbd3dd" stroke-width="1.4"><path d="M40 75H288 M80 147V18"/><path d="M282 71l6 4 -6 4 M76 24l4 -6 4 6"/></g><g stroke="#a8a0d6" stroke-dasharray="4 4"><path d="M222.8 75V118.9H80"/></g><path d="M80 75 L222.8 118.9" stroke="#6554b6" stroke-width="3.2"/><circle cx="80" cy="75" r="6.5" fill="#17877c" stroke="white" stroke-width="2"/><circle cx="222.8" cy="118.9" r="6.5" fill="#6554b6" stroke="white" stroke-width="2"/><text x="92" y="34">+z</text><text x="275" y="63">+x</text><text x="88" y="66">#1068 원점</text><text x="208.8" y="142.9">#1078</text></svg>
+                    <div class="vf-axes"><div><span>x</span><b>+0.17936</b></div><div><span>y</span><b>-0.07835</b></div><div><span>z</span><b>-0.05511</b></div></div>
+                    <p class="vf-small">#1068의 원점에서 본 #1078의 이동 성분이다. 위 그림은 x와 z만 평면에 옮겼다. 단위는 단안 추정 지도의 길이 단위다.</p>
+                  </div></div>
+                  <p class="vf-explain">추적기는 저장된 A의 3D점과 현재 사진에서 읽은 B의 3D점을 비교한다. 회전·이동·척도의 후보를 여러 픽셀에 한꺼번에 적용하고, 두 방향의 차이와 약한 거리 오차가 작아지는 쪽으로 후보를 반복해서 고친다. 오른쪽은 이렇게 얻은 상대 자세에서 이동 성분만 꺼낸 결과다.</p>
+              </figure>
+              <p>그 규칙이 <var>T</var><sub>12</sub>, 즉 카메라 2의 좌표를 카메라 1의 좌표로 바꾸는 변환이다. 회전과 이동, 그리고 단안 예측마다 달라질 수 있는 크기 비율을 함께 맞춘다. 내부 보정값이 없는 기본 방식은 방향 차이를 주로 줄이며, 카메라가 제자리에서 회전하는 경우를 위해 거리 차이도 약하게 반영한다.</p>
+            </div>
+          </details>
+          <details id="method-4" class="guide-step">
+            <summary><img class="guide-thumb" src="./assets/method-photos/front-fusion-delta.webp" width="100" height="62" alt="" loading="lazy"><span class="guide-number">04</span><span class="guide-summary"><strong>키프레임 지도 갱신</strong><span>같은 A칸의 기존 위치와 새 예측을 같은 좌표계에 놓고 신뢰도로 평균을 낸다.</span></span></summary>
+            <div class="guide-body">
+              <p>이번에는 <strong>첫 사진의 A칸 하나</strong>를 계속 본다. 새 추론은 이 A칸이 본 모서리의 3D 위치도 카메라 2 기준으로 내놓았다. 3단계의 <var>T</var><sub>12</sub>를 적용해 이 새 위치를 카메라 1 기준으로 옮긴다. 변환에는 방금 구한 카메라 자세를 쓰므로 신경망을 다시 실행할 필요가 없다.</p>
+              <figure class="vf-board" id="vf-fusion">
+                <figcaption class="vf-heading"><span>팀 촬영 · 융합 직전과 직후</span><strong>같은 픽셀의 3D 좌표는 융합 후 얼마나 달라졌을까?</strong></figcaption>
+                <div class="vf-toolbar" hidden data-vf-tools><label for="vf-fusion-choice">기준 사진에서 볼 픽셀 A</label><select id="vf-fusion-choice"><option value="0" data-pixel="252,144" data-before="-0.041364,0.000628,2.297222" data-after="-0.041678,-0.000009,2.293508" data-c="1.4376" data-shift="0.003781">(252, 144)</option><option value="1" data-pixel="366,174" data-before="0.855903,0.229780,1.808446" data-after="0.856119,0.229431,1.808532" data-c="6.2730" data-shift="0.000419">(366, 174)</option><option value="2" data-pixel="294,114" data-before="0.376648,-0.293599,2.285178" data-after="0.377353,-0.294052,2.287799" data-c="5.0285" data-shift="0.002752">(294, 114)</option></select></div>
+                <div class="vf-media-pair">
+                  <figure><div class="vf-image"><img src="./assets/method-photos/front-key.webp" width="512" height="288" loading="lazy" alt="프레임 #1068, 융합 위치를 표시한 기준 사진"><span data-vf-same class="vf-pin" aria-hidden="true" style="left:49.32%;top:50.17%"></span></div><figcaption><b>기준 사진 #1068</b> 이 사진의 같은 A칸을 갱신한다.</figcaption></figure>
+                  <figure><div class="vf-image"><img src="./assets/method-photos/front-fusion-delta.webp" width="512" height="288" loading="lazy" alt="융합 전후 3D 위치 변화량을 색으로 나타낸 지도"><span data-vf-same class="vf-pin" aria-hidden="true" style="left:49.32%;top:50.17%"></span></div><figcaption><b>3D 위치 변화량</b><span class="vf-scale"><span>0</span><i aria-hidden="true"></i><span>0.02 이상</span></span></figcaption></figure>
+                </div>
+                <div class="vf-fusion-read"><div><h4>같은 A칸에 저장된 XYZ</h4>
+                  <table class="vf-fusion-table"><thead><tr><th scope="col">성분</th><th scope="col">갱신 전</th><th scope="col">갱신 후</th></tr></thead><tbody><tr><th scope="row">x</th><td data-vf-before="0">-0.041364</td><td data-vf-after="0">-0.041678</td></tr><tr><th scope="row">y</th><td data-vf-before="1">0.000628</td><td data-vf-after="1">-0.000009</td></tr><tr><th scope="row">z · 앞쪽 깊이</th><td data-vf-before="2">2.297222</td><td data-vf-after="2">2.293508</td></tr></tbody></table></div>
+                  <div class="vf-fusion-change"><span>새 기하 예측의 신뢰도 C</span><strong data-vf-fusion-c>1.4376</strong><span>이 점의 3D 위치 변화량</span><strong data-vf-change>0.003781</strong></div>
+                </div>
+                <p class="vf-explain">왼쪽 사진에서 고른 A는 오른쪽 변화 지도의 같은 위치다. 표의 두 열은 모두 <b>기준 카메라 #1068 좌표계</b>다. 식 (8)은 기존 위치와, 이 기준으로 옮긴 새 위치를 누적 가중치와 새 <i>C</i>로 평균한다. 변화량은 갱신 후·전 x, y, z의 차이를 각각 제곱해 더한 뒤 제곱근을 취한 값이다.</p>
+                <p class="vf-note">변화 지도는 가로·세로 6픽셀 간격의 기록을 사용했다. 색이 진할수록 그 지점의 3D 좌표가 많이 바뀌었다. 표와 변화량은 미터 환산 전의 추정 지도 단위다.</p>
+              </figure>
+              <p>설명용으로 카메라가 앞으로 1 m 움직였고, A의 기존 깊이는 3.00 m, 새 예측은 카메라 2 앞 2.10 m라고 하자. 새 값을 카메라 1 기준으로 고치면 3.10 m다. 기존 누적 가중치 3, 새 위치 신뢰도 1이면 갱신된 깊이는 <strong>(3 × 3.00 + 1 × 3.10) ÷ 4 = 3.025 m</strong>다.</p>
+              <p>식 (8)은 각 픽셀의 x, y, z 모두에 같은 계산을 적용하고 가중치를 누적한다. A와 B의 대응은 자세를 구하는 데 쓰였다. 지도에 합치는 두 값은 모두 첫 사진의 A칸에 대한 추정이다. <a class="source-link" href="#desk-lab">책상 예시에서 좌표와 가중치 확인하기</a></p>
+            </div>
+          </details>
+          <details id="method-5" class="guide-step">
+            <summary><img class="guide-thumb" src="./assets/method-photos/back-selection-mask.webp" width="100" height="62" alt="" loading="lazy"><span class="guide-number">05</span><span class="guide-summary"><strong>새 키프레임 선택</strong><span>두 영상에서 짝을 지을 수 있는 픽셀이 얼마나 남았는지 확인한다.</span></span></summary>
+            <div class="guide-body">
+              <p>추적과 지도 갱신에 성공하면 두 가지를 센다. 첫째는 기하 검사와 매칭 신뢰도 검사를 통과한 <strong>대응 쌍의 수</strong>다. 둘째는 기하 검사를 통과한 대응에서 <strong>서로 다른 현재 사진의 주소 수</strong>다. 예를 들어 A → B, A′ → B, E → F는 세 쌍이지만 오른쪽에 적힌 주소는 B와 F 두 개다.</p>
+              <div class="bv-lesson" aria-labelledby="bv-key-title">
+                <header class="bv-heading">
+                  <h4 id="bv-key-title">대응이 40쌍이면 기준 사진을 바꿀까?</h4>
+                  <p>100픽셀짜리 설명용 사진 두 장이다. 추적에 성공했고 40쌍 모두 검사를 통과했다고 가정한다. 서로 다른 두 쌍이 같은 현재 픽셀을 쓰면, 그 주소는 한 번만 센다.</p>
+                </header>
+                <div class="bv-coverage">
+                  <div class="bv-grid-result">
+                    <span>짝을 찾은 기준 사진의 칸</span><strong>40 <small>/ 100</small></strong>
+                    <div class="bv-dotgrid" aria-hidden="true"><i style="--rows:40%;--rest:0%"></i></div>
+                  </div>
+                  <div class="bv-grid-result">
+                    <span>서로 다른 현재 사진의 칸</span><strong><span data-bv-unique>30</span> <small>/ 100</small></strong>
+                    <div class="bv-dotgrid bv-grid-current" aria-hidden="true"><i data-bv-cells style="--rows:30%;--rest:0%"></i></div>
+                  </div>
+                </div>
+                <div class="bv-controls" data-bv-key-control hidden>
+                  <label for="bv-reused">40쌍 중 이미 쓰인 주소를 다시 사용한 횟수</label><output for="bv-reused" id="bv-repeat-value">10회</output>
+                  <input type="range" id="bv-reused" min="0" max="20" value="10" step="1">
+                </div>
+                <div class="bv-decision">
+                  <span>두 비율 중 작은 값</span><b data-bv-fraction>30 ÷ 100 = 0.30</b>
+                  <strong data-bv-decision>0.333 미만 → 현재 사진을 새 키프레임으로 등록</strong>
+                </div>
+                <div class="bv-case-note">
+                  <img src="./assets/method-photos/back-selection-mask.webp" alt="청록색으로 표시한 키프레임 #1068의 유효 추적 픽셀" width="512" height="288" loading="lazy" decoding="async">
+                  <p><b>실제 촬영 #1068 → #1078</b> 청록색은 자세 추적에 사용한 59,871칸이다. 전체 147,456칸의 40.60%다. 등록용 첫 비율은 이 값 이상이고 실제로 #1078이 등록됐으므로, 두 번째 비율이 33.3% 미만이었음을 알 수 있다. 두 번째 비율의 정확한 값은 실행 기록에 남지 않았다.</p>
+                </div>
+              </div>
+              <p>각 수를 전체 픽셀 수로 나눈다. 서버 기본 설정에서는 두 비율 중 하나라도 <strong>0.333 미만</strong>이면 현재 프레임을 새 키프레임으로 등록한다. I₂가 선정되면 I₁ 지도를 갱신한 뒤 I₃부터 I₂를 기준으로 쓴다. I₂가 선정되지 않으면 I₃에서도 I₁이 기준이다.</p>
+              <p>이보다 앞선 추적 단계에서 자세 계산에 쓸 수 있는 대응이 전체의 5% 미만이면 추적 실패로 처리한다. 이때는 기존 지도 융합을 건너뛰고 과거 키프레임을 검색해 위치를 다시 찾는다. 5%와 33.3%는 서로 다른 검사에 쓰인다. <a class="source-link" href="https://github.com/rmurai0610/MASt3R-SLAM/blob/e6f4e3d474fad0e11f561482012be864ba8c3f17/mast3r_slam/tracker.py">공식 추적 구현</a></p>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="guide-part">
+        <h3>키프레임을 연결하고 지도를 만들 때</h3>
+        <div class="guide-steps">
+          <details id="method-6" class="guide-step">
+            <summary><img class="guide-thumb" src="./assets/method-photos/back-room-73.webp" width="100" height="62" alt="" loading="lazy"><span class="guide-number">06</span><span class="guide-summary"><strong>재방문 연결</strong><span>방을 한 바퀴 돈 뒤, 처음에 봤던 책상을 다시 알아본다.</span></span></summary>
+            <div class="guide-body">
+              <p>새 키프레임을 바로 전 키프레임과 연결한다. 이어서 저장된 영상 특징으로 과거의 비슷한 키프레임을 검색한다. 닮은 책상이 다른 방에도 있을 수 있으므로, 후보 사진과 현재 사진을 양방향으로 매칭해 실제로 같은 표면이 충분히 보이는지 확인한다.</p>
+              <div class="bv-lesson" aria-labelledby="bv-loop-title">
+                <header class="bv-heading">
+                  <h4 id="bv-loop-title">2.44초에 본 방을 36초에 다시 찾았다</h4>
+                  <p>오른쪽 사진은 새 키프레임 #1078이다. 아래에서 상대 사진을 선택해 바닥의 원형 물체와 검은 의자가 어느 쪽에 보이는지 비교해 보자.</p>
+                </header>
+                <div class="bv-photo-pair">
+                  <figure><div class="bv-frame"><img id="bv-loop-a" src="./assets/method-photos/back-room-73.webp" width="512" height="288" alt="2.44초에 찍은 실내, 왼쪽의 원형 물체와 오른쪽의 검은 의자" loading="lazy" decoding="async"></div><figcaption id="bv-loop-a-cap">과거 키프레임 #73 · 2.44초</figcaption></figure>
+                  <figure><div class="bv-frame"><img src="./assets/method-photos/back-room-1078.webp" width="512" height="288" alt="36.005초에 같은 방을 다시 촬영한 실내 영상" loading="lazy" decoding="async"></div><figcaption>새 키프레임 #1078 · 36.005초</figcaption></figure>
+                </div>
+                <div class="bv-choice" data-bv-loop-controls hidden role="group" aria-label="비교할 키프레임">
+                  <button type="button" data-bv-loop="73" aria-pressed="true">재방문 #73</button>
+                  <button type="button" data-bv-loop="89" aria-pressed="false">재방문 #89</button>
+                  <button type="button" data-bv-loop="1068" aria-pressed="false">시간순 이웃 #1068</button>
+                </div>
+                <div class="bv-graph-key" aria-label="실제 키프레임 연결">
+                  <div class="bv-loop-edge"><span>#73 · #89</span><i aria-hidden="true"></i><span>#1078</span><small>검증한 재방문 연결 2개</small></div>
+                  <div><span>#1068</span><i aria-hidden="true"></i><span>#1078</span><small>바로 앞 키프레임과의 연결</small></div>
+                </div>
+                <p class="bv-explain">모델의 영상 특징을 비교해 과거 후보를 먼저 고른다. 서버는 상위 3개와 검색 점수 기준 0.005를 사용했다. 일반 재방문 후보는 두 방향으로 픽셀 짝을 확인해 각 방향의 유효 비율이 10% 이상이면 연결한다. 선 하나는 두 사진의 픽셀 대응 묶음을 뜻한다.</p>
+              </div>
+              <p>검증에 성공하면 두 키프레임 사이에 연결을 추가한다. 시간상 멀리 떨어진 관측에서 같은 장소를 다시 찾아 연결하는 과정을 <strong>루프 클로저</strong>라고 한다. 그래프에서 점은 키프레임, 선은 두 사진의 픽셀 대응이 담긴 관측 관계다.</p>
+            </div>
+          </details>
+          <details id="method-7" class="guide-step">
+            <summary><img class="guide-thumb" src="./assets/phone-run/graph-update.webp" width="100" height="62" alt="" loading="lazy"><span class="guide-number">07</span><span class="guide-summary"><strong>키프레임 자세의 전역 최적화</strong><span>시간순 연결과 재방문 연결을 함께 만족하도록 키프레임들의 배치를 고친다.</span></span></summary>
+            <div class="guide-body">
+              <p>이동 추정 오차가 조금씩 쌓이면 같은 책상이 처음 위치와 어긋난 곳에 다시 나타날 수 있다. 첫 키프레임의 위치·방향·척도를 고정하고, 서로 짝인 점들이 여러 시점에서 일관되게 보이도록 연결된 키프레임의 자세를 함께 조정한다.</p>
+              <div class="bv-lesson" aria-labelledby="bv-pose-title">
+                <header class="bv-heading">
+                  <h4 id="bv-pose-title">다시 만난 책상에 맞춰 경로가 얼마나 바뀌었을까?</h4>
+                  <p>#1078을 등록했을 때 그래프에는 키프레임이 73개였다. 각 키프레임의 카메라 중심 좌표를 최적화 직전과 직후에 한 번씩 기록해 변화량을 계산했다.</p>
+                </header>
+                <div class="bv-pose-grid">
+                  <figure class="bv-pose-photo"><img id="bv-pose-image" src="./assets/method-photos/back-room-651.webp" width="512" height="288" alt="처리 프레임 #651의 실제 창가 사진" loading="lazy" decoding="async"><figcaption id="bv-pose-caption">#651 · 21.74초에 촬영한 장면</figcaption></figure>
+                  <div class="bv-pose-readout">
+                    <span>카메라 중심 위치 변화량</span>
+                    <strong id="bv-pose-delta">0.02879</strong>
+                    <small>단안 추정 지도 단위</small>
+                    <dl class="bv-basis">
+                      <div><dt>보정 전 (x, y, z)</dt><dd id="bv-before">−6.10613, 0.50490, −1.30972</dd></div>
+                      <div><dt>보정 후 (x, y, z)</dt><dd id="bv-after">−6.13444, 0.49987, −1.31124</dd></div>
+                    </dl>
+                  </div>
+                </div>
+                <div class="bv-choice" data-bv-pose-controls hidden role="group" aria-label="카메라 중심을 비교할 키프레임">
+                  <button type="button" data-bv-pose="0" aria-pressed="false">첫 기준 #0</button>
+                  <button type="button" data-bv-pose="651" aria-pressed="true">최대 변화 #651</button>
+                  <button type="button" data-bv-pose="1078" aria-pressed="false">재방문 #1078</button>
+                </div>
+                <figure class="bv-corrections" aria-labelledby="bv-chart-heading">
+                  <figcaption id="bv-chart-heading"><strong>73개 키프레임의 카메라 중심 보정량</strong><span>같은 전역 최적화 1회 · 추정 지도 단위</span></figcaption>
+                  <div class="bv-chart-area">
+                    <div class="bv-y-ticks" aria-hidden="true"><span>0.030</span><span>0.015</span><span>0</span></div>
+                    <div class="bv-chart-plot">
+                      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="가로축은 프레임 번호, 세로축은 보정 전후의 위치 차이. 첫 프레임은 0, 651번은 최대 0.02879, 1078번은 0.01283이다.">
+                        <polyline points="0.00,100.00 31.54,100.00 67.72,100.00 82.56,88.72 95.55,83.37 113.17,84.79 128.01,85.09 162.34,80.44 185.53,75.30 205.01,71.73 220.78,68.95 233.77,69.45 245.83,71.65 257.88,73.05 270.87,73.60 272.73,73.17 274.58,73.38 276.44,73.64 281.08,73.70 286.64,72.85 292.21,72.16 295.92,71.46 301.48,69.81 307.05,70.69 313.54,71.39 321.89,66.50 349.72,52.97 396.10,33.86 402.60,33.71 408.16,34.48 414.66,33.25 426.72,27.46 435.99,26.67 459.18,19.33 478.66,10.82 504.64,6.52 517.63,6.98 531.54,6.07 548.24,5.88 582.56,8.76 603.90,4.03 617.81,5.86 627.09,7.14 635.44,8.24 651.21,10.76 665.12,14.21 675.32,14.80 692.95,11.63 706.86,7.04 720.78,13.94 732.84,20.45 743.04,23.93 757.88,27.23 782.00,31.50 820.04,44.42 844.16,56.93 854.36,63.52 861.78,68.09 868.27,70.87 876.62,71.91 893.32,71.38 919.29,79.03 928.57,81.83 934.14,83.54 935.99,83.79 938.78,82.22 939.70,80.18 946.20,88.09 958.26,88.55 964.75,87.05 974.03,84.76 990.72,65.51 1000.00,57.22" fill="none" stroke="#25837d" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+                      </svg>
+                      <i id="bv-selected-pose" style="left:60.390%;bottom:95.967%" aria-hidden="true"></i>
+                    </div>
+                    <div class="bv-x-ticks" aria-hidden="true"><span>#0</span><span>프레임 번호</span><span>#1078</span></div>
+                  </div>
+                  <p>청록색 선은 키프레임별 보정량을 촬영 순서대로 이은 것이다. 보라색 원은 위에서 고른 사진이다.</p>
+                </figure>
+                <p class="bv-explain">두 위치에서 x, y, z 차이를 각각 구한 뒤 <b>√(Δx² + Δy² + Δz²)</b>를 계산한다. #0은 기준으로 고정해 0이고, #651은 전체에서 가장 큰 0.02879, #1078은 0.01283이다. 이 휴대폰 영상의 실제 궤적은 측정하지 않아 절대 위치 오차는 따로 알 수 없다.</p>
+              </div>
+              <p>4단계에서는 사진 한 칸 안의 3D 좌표를 갱신했다. 여기서는 각 키프레임의 로컬 점들을 묶음으로 유지한 채 그 묶음을 방 안에 놓는 위치·방향·척도를 고친다. 새 키프레임을 추가할 때마다 이 계산을 갱신할 수 있다.</p>
+            </div>
+          </details>
+          <details id="method-8" class="guide-step">
+            <summary><img class="guide-thumb" src="./assets/method-photos/back-cloud-angle.webp" width="100" height="62" alt="" loading="lazy"><span class="guide-number">08</span><span class="guide-summary"><strong>밀집 컬러 점군과 카메라 궤적</strong><span>각 사진에서 보인 표면을 방 전체의 좌표에 배치하고 원래 색을 붙인다.</span></span></summary>
+            <div class="guide-body">
+              <p>각 키프레임의 대표 포인트맵에서 신뢰도 기준을 통과한 점들을 꺼낸다. 최적화한 자세로 이 점들을 월드 좌표계, 즉 방 전체가 공유하는 한 기준에 옮기고, 원본 픽셀의 RGB를 붙인다. 모인 (x, y, z, 색) 기록이 <strong>밀집 컬러 점군</strong>이다. 키프레임의 카메라 위치와 방향을 시간순으로 모으면 궤적이 된다.</p>
+              <div class="bv-lesson" aria-labelledby="bv-cloud-title">
+                <header class="bv-heading">
+                  <h4 id="bv-cloud-title">지도 속 점 하나에 저장된 여섯 숫자</h4>
+                  <p>키프레임의 로컬 3D 점을 그 카메라의 최종 자세로 월드 좌표에 옮긴다. 평균 기하 신뢰도 <var>C</var> 기준을 통과한 점에는 원래 픽셀의 빨강·초록·파랑(RGB)을 붙인다.</p>
+                </header>
+                <figure class="bv-cloud-image">
+                  <img id="bv-cloud-view" src="./assets/method-photos/back-cloud-angle.webp" width="760" height="380" alt="팀이 촬영한 실내의 컬러 점군을 비스듬히 본 그림. 금색 원은 선택한 한 점의 투영 위치다." loading="lazy" decoding="async">
+                  <figcaption><span class="bv-cloud-dot" aria-hidden="true"></span>금색 원은 선택한 점을 그림에 투영한 위치다.</figcaption>
+                </figure>
+                <div class="bv-choice" data-bv-view-controls hidden role="group" aria-label="같은 점군을 바라보는 방향">
+                  <button type="button" data-bv-view="angle" aria-pressed="true">비스듬히 보기</button>
+                  <button type="button" data-bv-view="plan" aria-pressed="false">위에서 보기 · XZ</button>
+                  <button type="button" data-bv-view="side" aria-pressed="false">앞에서 보기 · XY</button>
+                </div>
+                <div class="bv-point-record">
+                  <p>미리보기 PLY의 <strong>4,992번째 점</strong></p>
+                  <dl>
+                    <div><dt>월드 좌표 (X, Y, Z)</dt><dd>1.09258, 0.80186, 1.13948</dd></div>
+                    <div><dt>색 (R, G, B)</dt><dd><i class="bv-rgb-swatch"></i>53, 98, 143</dd></div>
+                  </dl>
+                </div>
+                <p class="bv-explain">#1078 다음에도 관측은 이어졌다. 최종 <b>74개 키프레임</b>의 유효점을 모은 원본은 8,246,902점이다. 서버가 55개 중 한 점씩 뽑은 149,944점으로 위 세 화면을 그렸다. 보는 방향을 바꿔도 선택한 점의 월드 좌표와 색은 같다.</p>
+              </div>
+              <p>같은 표면이 여러 점으로 남을 수 있고, 한 번도 보지 못한 책상 뒷면은 관측으로 복원하기 어렵다. 보정 없는 단안 실행에서 점 좌표의 길이는 추정 지도 단위다. <a class="source-link" href="#phone-run">팀 휴대폰 실행에서 중간값과 최종 점군 보기</a></p>
+            </div>
+          </details>
+        </div>
+      </div>
+      <p class="guide-source"><a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=4">논문 Fig. 3 · 전체 구조</a><a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=5">식 (8)–(9) · 융합과 전역 최적화</a></p>
     </section>
 
     <section class="section-tint" aria-labelledby="matching-title">
       <details id="matching" class="page-width content-section ray-disclosure">
         <summary><h2 id="matching-title">광선 방향으로 대응점 찾기</h2></summary>
         <div class="section-heading">
-          <p class="section-lead">3D 점의 깊이 예측이 어긋나도 방향은 비슷할 수 있다. 논문은 이 성질을 이용해 기준 영상에서 대응 픽셀을 탐색한다.</p>
+          <p class="section-lead">같은 방향으로 보이는 점들은 깊이가 서로 다를 수 있다. 3D 점을 방향 벡터로 바꿔 픽셀의 짝을 찾는 첫 계산을 살펴본다.</p>
         </div>
 
         <div class="method-grid">
@@ -181,7 +539,7 @@
               <li><span class="math">(6, 0, 8)</span>의 길이는 10이므로, 정규화한 방향은 같다.</li>
             </ol>
             <p>다른 후보 <span class="math">(0, 0, 5)</span>는 <span class="math">(3, 0, 4)</span>에 3D 거리로 더 가깝다. 이 후보의 단위 광선 <span class="math">(0, 0, 1)</span>을 비교한 방향 오차는 <span class="math">0.6² + 0.2² = 0.40</span>이다. 두 후보 중 방향 오차가 0인 <span class="math">(6, 0, 8)</span>이 광선 매칭에 더 잘 맞는다.</p>
-            <p>두 단위 광선의 각도를 <span class="math">θ</span>라 하면 방향 오차 <span class="math">‖ψ₁ − ψ₂‖² = 2(1 − cos θ)</span>다. 기준 영상에서 픽셀 위치를 조금씩 바꾸며 이 오차를 줄인다. 큰 3D 거리를 가진 대응은 거르고, 주변 특징으로 후보를 정교화한다.</p>
+            <p>두 단위 광선의 각도를 <span class="math">θ</span>라 하면 방향 오차 <span class="math">‖ψ₁ − ψ₂‖² = 2(1 − cos θ)</span>다. 추적 시에는 현재 영상에서 후보 픽셀의 위치를 조금씩 바꾸며 이 오차를 줄인다. 큰 3D 거리를 가진 대응은 거르고, 주변 특징으로 후보를 정교화한다.</p>
             <a class="source-link" href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf#page=3">논문 §3.2 · Fig. 2 · Eq. (2)–(3)</a>
           </div>
 
@@ -219,6 +577,120 @@
           </figure>
         </div>
       </details>
+    </section>
+
+    <section id="replay" class="page-width content-section" aria-labelledby="replay-title">
+      <div class="section-heading">
+        <p class="eyebrow" lang="en">TUM RGB-D · Team Run</p>
+        <h2 id="replay-title">사무실 영상의 복원 과정</h2>
+        <p class="section-lead">TUM RGB-D의 사무실 영상을 RGB만 사용해 복원했습니다. 시간 막대를 움직이고 입력·포인트맵·대응점 탭을 선택하면, 그때 본 사진과 계산 결과를 나란히 확인할 수 있습니다.</p>
+      </div>
+
+      <div class="replay-card" id="replay-card" hidden>
+        <div class="replay-controls">
+          <div class="replay-actions">
+            <button class="button button-primary" type="button" id="replay-play">재생</button>
+            <button class="button" type="button" id="replay-loop" hidden>재방문 장면</button>
+            <button class="button" type="button" id="replay-last">최종 결과</button>
+          </div>
+          <div class="replay-seek">
+            <label for="replay-time">영상 시간</label>
+            <output id="replay-position" for="replay-time" aria-live="off"></output>
+            <input type="range" id="replay-time" min="0" max="0" value="0" aria-describedby="replay-state">
+          </div>
+        </div>
+        <div id="replay-views" class="replay-views" aria-busy="false">
+          <p id="replay-state" class="replay-state"></p>
+          <div class="replay-panels">
+            <figure>
+              <img id="replay-rgb" width="512" height="384" alt="">
+              <figcaption>현재 RGB 입력</figcaption>
+            </figure>
+            <figure>
+              <img id="replay-map" width="840" height="490" alt="">
+              <figcaption id="replay-map-caption">누적 점군과 키프레임 궤적</figcaption>
+            </figure>
+          </div>
+          <div class="replay-stage" aria-labelledby="replay-stage-title">
+            <div class="replay-stage-picker" id="replay-stages" role="group" aria-label="파이프라인 단계">
+              <button type="button" aria-pressed="true" data-stage="pair">입력</button>
+              <button type="button" aria-pressed="false" data-stage="pointmaps">포인트맵</button>
+              <button type="button" aria-pressed="false" data-stage="matches">대응점</button>
+              <button type="button" aria-pressed="false" data-stage="fusion">추적·융합</button>
+              <button type="button" aria-pressed="false" data-stage="loop">루프 클로저</button>
+            </div>
+            <div class="replay-stage-copy">
+              <h3 id="replay-stage-title"></h3>
+              <p id="replay-stage-description"></p>
+            </div>
+            <figure id="replay-stage-figure" hidden>
+              <div class="replay-figure-labels" aria-hidden="true"><span id="replay-left-label"></span><span id="replay-right-label"></span></div>
+              <img id="replay-stage-image" alt="">
+              <figcaption id="replay-stage-caption"></figcaption>
+            </figure>
+            <div class="replay-stage-links">
+              <a class="source-link" id="replay-paper-section" href="https://arxiv.org/abs/2412.12392">논문 근거</a>
+              <a class="source-link" id="replay-ray-link" href="#matching" hidden>광선 방향 수식과 실습</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <noscript><p>시간 탐색과 단계 전환에는 JavaScript가 필요합니다. 첫 화면에서 최종 결과를 볼 수 있습니다.</p></noscript>
+      <details class="run-details" id="run-details">
+        <summary>팀 실행 조건과 출처</summary>
+        <p id="replay-metadata">TUM RGB-D의 freiburg1_room 시퀀스에서 RGB 프레임을 사용했다.</p>
+        <p>영상은 모델 입력에 맞게 리사이즈한 화면이다. 점군은 브라우저에 표시할 수 있도록 표본을 뽑았다. 키프레임 궤적의 스케일은 단안 추정값이다.</p>
+        <p><a href="https://webshare.cvg.cit.tum.de/g/rgbd/dataset/">TUM RGB-D 데이터</a> · <a href="https://cvg.cit.tum.de/data/datasets/rgbd-dataset#license">Sturm 외 · CC BY 4.0</a> · <a id="replay-source" href="https://github.com/rmurai0610/MASt3R-SLAM">공식 구현</a></p>
+      </details>
+    </section>
+
+    <section id="phone-run" class="page-width content-section phone-run" aria-labelledby="phone-run-title">
+      <div class="section-heading">
+        <h2 id="phone-run-title">휴대폰 영상에서 만든 3D 지도</h2>
+        <p class="section-lead">팀이 실내에서 촬영한 RGB 영상을 RTX 4090 두 장으로 처리했다. 클립의 36.005초에서 기준 사진과 새 사진의 픽셀 한 쌍을 따라가 보자.</p>
+      </div>
+      <figure class="phone-pair">
+        <div class="phone-photos">
+          <a href="./assets/phone-run/matched-pixels.webp" aria-label="대응 픽셀 한 쌍을 표시한 두 사진을 원본 크기로 열기">
+            <img src="./assets/phone-run/matched-pixels.webp" width="1048" height="288" loading="lazy" decoding="async" alt="왼쪽 기준 사진과 오른쪽 현재 사진에서 대응으로 기록된 바닥의 두 픽셀을 청록색 선이 잇는다.">
+          </a>
+          <div class="phone-frame-labels"><span>기준 #1068 · (246, 173)</span><span>현재 #1078 · (176, 243)</span></div>
+        </div>
+        <figcaption>왼쪽 사진에서 가로 246, 세로 173 위치의 픽셀을 고르면, 오른쪽 사진에서 그 짝으로 기록된 위치는 (176, 243)이다.</figcaption>
+      </figure>
+      <dl class="phone-data">
+        <div><dt>추적에 쓴 대응</dt><dd>512 × 288 격자 147,456칸 중 <strong>59,871칸(40.60%)</strong>이 추적 검사를 통과했다. 이 값은 카메라 자세를 구할 때 사용한 대응의 비율이다.</dd></div>
+        <div><dt>깊이 갱신</dt><dd>기준 사진의 <strong>다른 픽셀 (252, 144)</strong>에서는 융합 후 깊이 <i>z</i>가 2.297222에서 2.293508로 바뀌었다. 두 값은 모두 기준 카메라 좌표계의 단안 추정 지도 단위다.</dd></div>
+        <div><dt>키프레임과 재방문</dt><dd><strong>#1078이 73번째 키프레임</strong>으로 등록됐다. 직전 #1068과의 연결에 더해, 과거 키프레임 #73·#89와도 같은 장소를 보았다는 대응을 확인했다.</dd></div>
+      </dl>
+      <details class="phone-intermediates">
+        <summary>같은 시점의 포인트맵과 카메라 자세 보정 보기</summary>
+        <div class="phone-figures">
+          <figure>
+            <img src="./assets/phone-run/pointmaps.webp" width="964" height="360" loading="lazy" decoding="async" alt="키프레임과 현재 사진에서 얻은 점을 같은 방향에서 표시한 두 포인트맵">
+            <figcaption>왼쪽은 #1068의 픽셀, 오른쪽은 #1078의 픽셀에서 얻은 점이다. 두 포인트맵의 좌표 기준은 모두 현재 카메라 #1078이다.</figcaption>
+          </figure>
+          <figure>
+            <img src="./assets/phone-run/graph-update.webp" width="964" height="350" loading="lazy" decoding="async" alt="같은 축척으로 본 전역 최적화 직전과 직후의 키프레임 그래프">
+            <figcaption>왼쪽은 재방문 연결을 추가한 뒤 최적화하기 전, 오른쪽은 최적화한 뒤다. 첫 키프레임을 고정하고 나머지 키프레임의 자세를 함께 조정했다.</figcaption>
+          </figure>
+        </div>
+        <p><strong>추적.</strong> #1068에서 본 현재 카메라 #1078의 이동 성분은 (0.17936, −0.07835, −0.05511)이었다. 이는 두 카메라 사이의 상대 자세에서 이동만 읽은 값이다.</p>
+        <p><strong>전역 보정.</strong> 재방문 연결 후 #1078의 카메라 중심은 최적화 전후 0.01283만큼 이동했다. 가장 크게 바뀐 키프레임은 #651로 0.02879만큼 이동했다. 두 수치는 추정 지도 단위의 위치 변화량이다.</p>
+      </details>
+      <div class="phone-outcome">
+        <figure class="phone-cloud">
+          <a href="./assets/phone-run/final-cloud.webp" aria-label="휴대폰 영상의 최종 컬러 점군을 원본 크기로 열기">
+            <img src="./assets/phone-run/final-cloud.webp" width="840" height="490" loading="lazy" decoding="async" alt="실내의 책상과 벽이 컬러 점들로 보이고 연두색 선이 키프레임 카메라들의 경로를 따라간다.">
+          </a>
+          <figcaption>월드 좌표계에 배치한 실내 점군. 연두색 선은 키프레임 카메라의 궤적이다.</figcaption>
+        </figure>
+        <div>
+          <h3>최종 키프레임 74장</h3>
+          <p>전체 1,122프레임을 처리한 뒤 키프레임별 3D 점에 원래 픽셀의 색을 붙여 <strong>8,246,902개 점</strong>을 PLY 파일에 저장했다. 서버의 웹 뷰어는 이 중 <strong>149,944개</strong>를 골라 지도를 표시한다.</p>
+          <p>이 휴대폰 영상은 정답 카메라 궤적을 측정하지 않아 실제 위치 오차를 계산할 수 없다.</p>
+        </div>
+      </div>
     </section>
 
     <section id="evidence" class="page-width content-section" aria-labelledby="evidence-title">
@@ -288,6 +760,7 @@
             <h3>읽은 자료</h3>
             <ul class="reference-list">
               <li><a href="https://openaccess.thecvf.com/content/CVPR2025/papers/Murai_MASt3R-SLAM_Real-Time_Dense_SLAM_with_3D_Reconstruction_Priors_CVPR_2025_paper.pdf" lang="en">MASt3R-SLAM: Real-Time Dense SLAM with 3D Reconstruction Priors</a><span lang="en">Riku Murai, Eric Dexheimer, Andrew J. Davison · CVPR 2025</span></li>
+              <li><a href="https://openaccess.thecvf.com/content/CVPR2025/supplemental/Murai_MASt3R-SLAM_Real-Time_Dense_CVPR_2025_supplemental.pdf#page=2">논문 보충자료 §9 · 첫 프레임 초기화</a></li>
               <li><a href="https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/09080.pdf" lang="en">Grounding Image Matching in 3D with MASt3R</a><span lang="en">Vincent Leroy, Yohann Cabon, Jérôme Revaud · ECCV 2024</span></li>
               <li><a href="https://arxiv.org/abs/2312.14132" lang="en">DUSt3R: Geometric 3D Vision Made Easy</a><span lang="en">Shuzhe Wang et al. · CVPR 2024</span></li>
               <li><a href="https://github.com/rmurai0610/MASt3R-SLAM">공식 구현</a> <span class="link-divider" aria-hidden="true">/</span> <a href="https://edexheim.github.io/mast3r-slam/">원 프로젝트 페이지</a></li>
@@ -297,8 +770,8 @@
             <h3>팀 SLAMDunk</h3>
             <dl class="credit-list">
               <div><dt>민창기</dt><dd>페이지 구상과 초안 제작.</dd></div>
-              <div><dt>이상현</dt><dd>논문 검토와 실험 해석을 맡을 예정. 완료한 작업은 검토 후 반영한다.</dd></div>
-              <div><dt>발표 피드백</dt><dd>피드백을 받은 뒤 반영한 항목을 이곳에 기록한다.</dd></div>
+              <div><dt>이상현</dt><dd>논문 방법론 검토와 실험 해석.</dd></div>
+              <div><dt>팀 프로젝트</dt><dd>공식 SLAM 구현의 중간 결과를 기록하고, TUM 재생 화면과 휴대폰 영상 사례를 제작했다.</dd></div>
             </dl>
           </div>
         </div>
